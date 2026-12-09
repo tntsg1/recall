@@ -178,11 +178,11 @@ func lvl() -> int:
 
 
 func duration() -> float:
-	return DURATION * (1.5 if lvl() >= 1 else 1.0) + (1.0 if game.build.tag2("control") else 0.0)
+	return DURATION * (1.5 if lvl() >= 1 else 1.0) * (2.0 if game.build.ev("possess") == "possess_b" else 1.0) + (1.0 if game.build.tag2("control") else 0.0)
 
 
 func power() -> float:
-	return 1.35 if lvl() >= 3 else 1.0
+	return (1.35 if lvl() >= 3 else 1.0) * game.build.possess_k()
 
 
 func busy() -> bool:
@@ -195,7 +195,7 @@ func mark(e) -> void:
 	if e.state != Enemies.ALIVE or not KINDS.has(e.kind):
 		return
 	var fresh := not marks.has(e.id)
-	marks[e.id] = [e, MARK_TIME * (1.5 if lvl() >= 1 else 1.0)]
+	marks[e.id] = [e, MARK_TIME * (1.5 if lvl() >= 1 else 1.0) * (1.5 if game.build.tag4("control") else 1.0)]
 	if fresh:
 		game.fx.ring(e.pos, e.r, e.r + 22.0, 0.3, cyan(0.9, 2.0), 2.0)
 		if not hinted and game.bot == null:
@@ -278,6 +278,7 @@ func _begin_host() -> void:
 		return
 	state = HOST
 	shell.state = Enemies.HOST
+	game.build.on_seize(shell.kind)
 	# the mind lands: a ring of its own light folding into the shell
 	game.fx.pixel("implosion_c", shell.pos, 2.0, 0.85)
 	if game.lore != null:
@@ -333,12 +334,17 @@ func end(broken: bool, quiet: bool = false, by_hand: bool = false) -> void:
 	if state != HOST:
 		return
 	var at: Vector2 = shell.pos
-	var blast_r := BLAST_R * (2.0 if lvl() >= 3 else 1.0)
+	var swarm: bool = game.build.ev("possess") == "possess_a"
+	var blast_r := BLAST_R * (2.0 if lvl() >= 3 else 1.0) * (1.5 if swarm else 1.0)
+	var blast_dmg := BLAST_DMG * (2.0 if game.build.tag4("control") else 1.0)
 	if not quiet:
 		for e in game.enemies.list:
-			if e.state == Enemies.ALIVE and e.pos.distance_to(at) < blast_r + e.r:
-				_deal(e, BLAST_DMG, (e.pos - at).normalized(), true)
-		_boss_area(at, blast_r, BLAST_DMG)
+			if e.state == Enemies.ALIVE and e != shell and e.pos.distance_to(at) < blast_r + e.r:
+				_deal(e, blast_dmg, (e.pos - at).normalized(), true)
+				if swarm:
+					# Swarm Seize: everything the blast catches is marked for the next jump
+					mark(e)
+		_boss_area(at, blast_r, blast_dmg)
 		game.sfx.play("p_blast", 1.0, -1.0)
 		game.cam.add_trauma(0.45)
 		game.cam.punch(0.04)

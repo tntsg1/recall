@@ -84,6 +84,18 @@ const RELICS := {
 	"parallel": [1, "并联", "PARALLEL", "左右两边的遗物有相同标签时，这两件遗物的效果都提高 25%。", "When the relics either side of it share a tag, both work 25% harder."],
 	"photocopy": [2, "复印件", "PHOTOCOPY", "复制左边一件遗物的效果。", "Copies the relic on its left."],
 	"full_house": [1, "满堂", "FULL HOUSE", "同一次回收贯穿达到 10 次后，这次回收余下的伤害 ×1.5。", "Once one recall has pierced 10 times, the rest of that recall deals ×1.5."],
+	"shell_book": [0, "弹壳簿", "SHELL LEDGER", "每回收 1 颗子弹，返程伤害永久 +0.02%（整局累计）。", "Every round recalled adds 0.02% to returning damage for the rest of the run."],
+	"epitaph": [1, "碑铭", "EPITAPH", "每击杀 1 个敌人，所有伤害永久 +0.1%（整局累计）。", "Every kill adds 0.1% to all damage for the rest of the run."],
+	"metronome": [1, "节拍器", "METRONOME", "连续踩点回收，每次让回收伤害再 +15%（最多 +150%）；一次没踩点就清零。", "Recall on the beat again and again: each adds 15% to recall damage (up to +150%); one off the beat and it resets."],
+	"host_roll": [1, "宿主名册", "HOST ROLL", "每夺过一种没夺过的敌人，所有躯壳的招式伤害 +8%（整局累计）。", "Each kind of enemy you seize for the first time adds 8% to every shell's moves, for the rest of the run."],
+	"resonance": [1, "共振", "RESONANCE", "踩点回收时，每颗嵌入的子弹先震一下（8 点伤害），火花等“嵌入时”效果再触发一次。", "Recall on the beat: every embedded round rings first (8 damage), and when-it-embeds effects like Spark go off again."],
+	"afterglow": [0, "余温", "AFTERGLOW", "回收后 2 秒内射出的子弹，去程伤害 +30%。", "Shots fired within 2 s of a recall deal 30% more outbound damage."],
+	"loop_mag": [1, "循环弹匣", "LOOP MAGAZINE", "一次回收 8 颗以上子弹时，闪避冷却立即结束。", "Recall 8 rounds or more at once and your dash is ready again."],
+	"ignite": [1, "点燃", "IGNITE", "回收的子弹穿过光痕时，这颗子弹伤害 ×2。", "A returning round that crosses a light scar deals double damage."],
+	"prey": [1, "猎物", "PREY", "带标记的敌人死亡时，离它最近的 3 颗嵌入子弹各朝它射出 1 颗分裂弹。", "When a marked enemy dies, the 3 embedded rounds nearest it each fire a split round at it."],
+	"last_train": [1, "末班车", "LAST TRAIN", "放在最右一格时，你拥有的每种标签计数 +1。", "In the rightmost slot: every tag you hold counts one more."],
+	"all_in": [0, "孤注", "ALL IN", "弹匣里最后 1 发子弹，去程伤害 ×3。", "The last round in the magazine deals triple outbound damage."],
+	"ensemble": [2, "群像", "ENSEMBLE", "你每拥有 1 种标签，所有伤害 +5%。", "All damage +5% for every different tag you hold."],
 	"apex": [2, "顶点", "APEX", "同时拥有 3 个达到 3 级的流派时，所有伤害提高至原来的 1.5 倍。", "With 3 schools at Lv3 at once, all damage becomes 1.5×."],
 }
 
@@ -292,6 +304,10 @@ static func _useful(game, id: String) -> bool:
 			return game.lv.get("orbit", 0) > 0
 		"leech_ward":
 			return Chapters.story(game.chapter) >= STEAL_FROM
+		"host_roll", "prey":
+			return game.lv.get("possess", 0) > 0
+		"ignite":
+			return game.lv.get("walk", 0) > 0
 	return true
 
 

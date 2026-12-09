@@ -411,17 +411,25 @@ func dev_action(id: String, arg) -> void:
 			"speed":
 				dev_speed = int(arg)
 				Engine.time_scale = DEV_SPEEDS[dev_speed]
-			"deck", "deck2":
-				# the build sample: split and bounce at Lv2 (the next pick of either evolves), six linking cards
-				lv.split = 2
-				lv.bounce = 2
+			"deck", "deck2", "deck3", "deck4":
+				# build samples: four schools at Lv2 (the next pick of one evolves it), six linking cards
+				var sch: Array = {"deck": ["split", "bounce"], "deck2": ["split", "bounce"],
+					"deck3": ["possess", "walk", "magnet", "blast"], "deck4": ["charge", "shadow", "chain", "orbit"]}[id]
+				for s in lv:
+					lv[s] = 2 if s in sch else 0
+				build.evo.clear()
 				for r in relics.duplicate():
 					_lose_relic(r)
 				relics.clear()
-				var set: Array = ["echo_room", "notch", "prism_split", "parallel", "photocopy", "full_house"] if id == "deck" else ["fission_pile", "chain_react", "prism_split", "echo_room", "parallel", "full_house"]
+				var set: Array = {"deck": ["echo_room", "notch", "prism_split", "parallel", "photocopy", "full_house"],
+					"deck2": ["fission_pile", "chain_react", "prism_split", "echo_room", "parallel", "full_house"],
+					"deck3": ["shell_book", "epitaph", "metronome", "host_roll", "prey", "last_train"],
+					"deck4": ["resonance", "afterglow", "loop_mag", "ignite", "all_in", "ensemble"]}[id]
 				for rid in set:
 					_gain_relic(rid)
-				hud.flash_text(Txt.t("devx_deck"))
+				if "walk" in sch:
+					lightwalk.force = true
+				hud.flash_text(Txt.t("devx_" + id))
 			"relic":
 				var pool: Array = []
 				for rid in Cards.RELICS:
@@ -491,7 +499,7 @@ func _dev_rows() -> Array:
 		{"kind": "toggle", "label": Txt.t("dev_god"), "id": "god", "get": func(): return dev_god},
 		{"kind": "toggle", "label": Txt.t("dev_ammo"), "id": "ammo", "get": func(): return dev_ammo},
 		{"kind": "head", "text": Txt.t("devx_h_field")},
-		{"kind": "btns", "items": [{"label": Txt.t("devx_kill"), "id": "kill"}, {"label": Txt.t("dev_heal"), "id": "heal"}, {"label": Txt.t("devx_relic"), "id": "relic"}, {"label": Txt.t("devx_deck"), "id": "deck"}, {"label": Txt.t("devx_deck2"), "id": "deck2"}]},
+		{"kind": "btns", "items": [{"label": Txt.t("devx_kill"), "id": "kill"}, {"label": Txt.t("dev_heal"), "id": "heal"}, {"label": Txt.t("devx_relic"), "id": "relic"}, {"label": Txt.t("devx_deck"), "id": "deck"}, {"label": Txt.t("devx_deck2"), "id": "deck2"}, {"label": Txt.t("devx_deck3"), "id": "deck3"}, {"label": Txt.t("devx_deck4"), "id": "deck4"}]},
 		{"kind": "head", "text": Txt.t("devx_h_time")},
 		{"kind": "seg", "id": "speed", "options": ["×0.25", "×0.5", "×1", "×2", "×4"], "get": func(): return dev_speed},
 		{"kind": "head", "text": Txt.t("devx_h_sch")},
@@ -560,7 +568,7 @@ func gun_dmg() -> float:
 				n += 1
 		if n >= 3:
 			m *= sv("apex")
-	return m
+	return m * build.dmg_k()
 
 
 # Achievements: saved, mirrored to Steam, and shown once.
@@ -612,7 +620,7 @@ func embed_life() -> float:
 
 
 func out_dmg() -> float:
-	return Bullets.OUT_DMG * (1.0 + sv("whet") / 100.0 if has("whet") else 1.0) * gun_dmg()
+	return Bullets.OUT_DMG * (1.0 + sv("whet") / 100.0 if has("whet") else 1.0) * gun_dmg() * build.out_k()
 
 
 # Multiplier on every returning hit of the current recall.
@@ -665,10 +673,27 @@ func out_mult() -> float:
 
 
 # Blast school: a returning round that pierced goes off where it last hit.
-func blast(at: Vector2, charge: int) -> void:
+# Evolved: a chain (the nearest enemy outside goes off too) or a cone along
+# the way home (longer, twice the damage).
+func blast(at: Vector2, charge: int, dir: Vector2 = Vector2.ZERO, chained: bool = false) -> void:
 	var lvl: int = lv.blast
 	var rad := 80.0 if lvl == 1 else 120.0
 	var dmg := (12.0 if lvl == 1 else 18.0) * charge
+	if build.ev("blast") == "blast_b" and dir != Vector2.ZERO:
+		_cone_blast(at, dir.normalized(), rad * 1.8, dmg * 2.0)
+		return
+	if build.ev("blast") == "blast_a" and not chained:
+		var best = null
+		var bd := rad * 3.0
+		for e in enemies.list:
+			var d: float = e.pos.distance_to(at)
+			if e.state == Enemies.ALIVE and d > rad + e.r and d < bd:
+				bd = d
+				best = e
+		if best != null:
+			var to: Vector2 = best.pos
+			fx.spark(at, (to - at) * 0.0001, 0.2, Pal.red(1.0, 2.6), 2.0, at.distance_to(to))
+			get_tree().create_timer(0.12, false).timeout.connect(func(): blast(to, charge, Vector2.ZERO, true))
 	fx.ring(at, 8.0, rad, 0.35, Pal.red(1.0, 2.6), 3.0)
 	fx.flash(at, rad * 0.9, 0.25, Pal.red(0.6, 2.0))
 	fx.sparks(at, Vector2.UP, 10, Pal.red(1.0, 2.6), 500.0, 0.3, PI)
@@ -679,6 +704,25 @@ func blast(at: Vector2, charge: int) -> void:
 			enemies.blast_hit(e, (e.pos - at).normalized(), dmg)
 	if boss.alive() and boss.state != Boss.DYING and boss.core_pos().distance_to(at) < rad + 40.0:
 		boss.damage(dmg * 0.5, true, boss.core_pos(), Vector2.UP)
+
+
+func _cone_blast(at: Vector2, dir: Vector2, reach: float, dmg: float) -> void:
+	const HALF := 0.5
+	for k in 7:
+		var a := lerpf(-HALF, HALF, k / 6.0)
+		fx.spark(at, dir.rotated(a) * 0.0001, 0.25, Pal.red(1.0, 2.6), 2.0, reach * randf_range(0.7, 1.0))
+	fx.sparks(at, dir, 16, Pal.red(1.0, 2.6), 900.0, 0.3, HALF)
+	fx.flash(at + dir * reach * 0.3, reach * 0.5, 0.2, Pal.red(0.6, 2.0))
+	sfx.play("slam", 1.15, -2.0)
+	cam.add_trauma(0.2)
+	for e in enemies.list:
+		var v: Vector2 = e.pos - at
+		if e.state == Enemies.ALIVE and v.length() < reach + e.r and absf(dir.angle_to(v)) < HALF + e.r / maxf(v.length(), 1.0):
+			enemies.blast_hit(e, v.normalized(), dmg)
+	if boss.alive() and boss.state != Boss.DYING:
+		var bv: Vector2 = boss.core_pos() - at
+		if bv.length() < reach + 40.0 and absf(dir.angle_to(bv)) < HALF + 0.3:
+			boss.damage(dmg * 0.5, true, boss.core_pos(), dir)
 
 
 var pad_aim := false
@@ -1137,17 +1181,19 @@ func _start_focus() -> void:
 func _release() -> void:
 	focusing = false
 	var held := focus_time
+	# Downbeat: a release on the beat lands harder
+	# (two Timing cards widen the beat)
+	var bw := 0.18 if build.tag2("timing") else 0.12
+	var on_beat: bool = sfx.beat_frac() < bw or sfx.beat_frac() > 1.0 - bw
+	build.before_recall(on_beat)
 	build.on_recall_start()
 	var n := bullets.recall(player.pos)
 	possess.on_recall_release()
 	enemies.on_recall()
 	if n <= 0:
 		return
+	build.after_release(n, on_beat)
 	pass_focus = has("focus_lens") and held >= 0.8
-	# Downbeat: a release on the beat lands harder
-	# (two Timing cards widen the beat)
-	var bw := 0.18 if build.tag2("timing") else 0.12
-	var on_beat: bool = sfx.beat_frac() < bw or sfx.beat_frac() > 1.0 - bw
 	if on_beat and Meta.count("beat") >= 10:
 		ach("beat10")
 	ach("first_recall")
@@ -1217,6 +1263,8 @@ func _update_fire(sdt: float, dt: float) -> void:
 			sfx.play("empty", 1.0, -6.0)
 		return
 	fire_cd = fire_interval()
+	# All In: the magazine's last round
+	build.all_in_shot = has("all_in") and ammo == 1
 	if not dev_ammo:
 		ammo -= 1
 	var dir := player.aim
@@ -1226,6 +1274,9 @@ func _update_fire(sdt: float, dt: float) -> void:
 	if h:
 		at = h.point - dir * 1.0
 	bullets.fire(at, dir)
+	if build.all_in_shot:
+		build.all_in_shot = false
+		build.pop("all_in", "×%s" % Cards.num(1.0 + (Build.ALL_IN - 1.0) * build.k("all_in")))
 	if boss is Warden:
 		boss.on_player_fire(at, dir)
 	if Loadout.gun == "scatter":
@@ -1426,6 +1477,8 @@ func on_player_hit(dir: Vector2, _e) -> bool:
 		fx.ring(player.pos, 10.0, 90.0, 0.4, Pal.ink(1.0, 2.0), 3.0)
 		sfx.play("shield", 1.2, -2.0)
 		return false
+	if build.guard_save():
+		return false
 	hits_taken += 1
 	# the harder way's room: every hit there takes two cracks
 	var hurt := 2 if rooms.active and rooms.risky_now and wave_ctl.index < Waves.BOSS else 1
@@ -1534,6 +1587,14 @@ func _beat_events() -> void:
 				for e in enemies.list:
 					if e.state == Enemies.ALIVE and e.pos.distance_to(b.pos) < 50.0 + e.r:
 						enemies.blast_hit(e, (e.pos - b.pos).normalized(), sv("beat_heart"))
+	if build.tag4("timing") and bi % 8 == 4 and wave_ctl.phase == Waves.FIGHT:
+		# four Timing cards: a pulse of their own, on the off-bar
+		for b in bullets.list:
+			if b.state == Bullets.EMBED and not b.foe:
+				fx.ring(b.pos, 4.0, 50.0, 0.3, Pal.ink(0.7, 1.8), 1.5)
+				for e in enemies.list:
+					if e.state == Enemies.ALIVE and e.pos.distance_to(b.pos) < 50.0 + e.r:
+						enemies.blast_hit(e, (e.pos - b.pos).normalized(), 8.0 * gun_dmg())
 
 
 func on_pass_kill(at: Vector2) -> void:
@@ -1958,6 +2019,7 @@ func on_chapter_clear() -> void:
 	sfx.play("mend", 0.9, -2.0)
 	rerolls = maxi(rerolls, 0 if Loadout.at_least(2) else 1) + (1 if has("lucky") else 0)
 	undying_used = false
+	build.guard_used = false
 
 
 func on_wave_title(index: int, note: String) -> void:

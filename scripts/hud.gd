@@ -1292,7 +1292,26 @@ func _tip_under(p: Vector2, vp: Vector2) -> String:
 	for i in held.size():
 		if Rect2(_school_slot_i(i, vp) - Vector2(26, 22), Vector2(52, 52)).has_point(p):
 			return "school:" + held[i]
+	for tr in _tag_rects(vp):
+		if (tr[1] as Rect2).grow(3.0).has_point(p):
+			return "tag:" + tr[0]
 	return ""
+
+
+# Where each held tag's count sits in the row above the relic slots: [tag, rect].
+func _tag_rects(vp: Vector2) -> Array:
+	var out: Array = []
+	var c: Dictionary = game.build.counts()
+	var x := _relic_slot_i(0, vp).x - SLOT / 2.0
+	var y := vp.y - BAND_Y - 26.0
+	for t in Build.TAG_ORDER:
+		var n: int = c.get(t, 0)
+		if n <= 0:
+			continue
+		var sw := font_s.get_string_size("%s %d" % [Build.tag_name(t), n], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		out.append([t, Rect2(x - 4.0, y - 14.0, sw + 8.0, 20.0)])
+		x += sw + 14.0
+	return out
 
 
 func _step_tip(dt: float, vp: Vector2) -> void:
@@ -1311,6 +1330,11 @@ func _step_tip(dt: float, vp: Vector2) -> void:
 func _tip_lines(key: String) -> Array:
 	# [title, kind line, description, rarity]
 	var id := key.split(":")[1]
+	if key.begins_with("tag:"):
+		var n: int = game.build.counts().get(id, 0)
+		var two := ("2 张：" if Txt.zh else "2: ") + Build.tag_bonus(id, false) + ((("（已生效）" if Txt.zh else " (on)")) if n >= 2 else "")
+		var four := ("4 张：" if Txt.zh else "4: ") + Build.tag_bonus(id, true) + ((("（已生效）" if Txt.zh else " (on)")) if n >= 4 else "")
+		return ["%s  %d" % [Build.tag_name(id), n], "标签" if Txt.zh else "TAG", _join_said([two, four]), 0]
 	if key.begins_with("relic:"):
 		var rar: int = Cards.RELICS[id][0]
 		var kind: String = Txt.t("card_relic") + " · " + Txt.t(["rar_0", "rar_1", "rar_2"][rar])
@@ -1472,6 +1496,8 @@ func _draw_slots(vp: Vector2) -> void:
 			view.draw_arc(sp, 4.0, 0.0, TAU, 12, Pal.ink(0.12), 1.0, false)
 	for i in Cards.RELIC_SLOTS:
 		var rp := _relic_slot_i(i, vp)
+		if i < game.relics.size():
+			rp += _trig_shake(i)
 		var rr := Rect2(rp - Vector2(SLOT, SLOT) / 2.0, Vector2(SLOT, SLOT))
 		if i < game.relics.size():
 			var id: String = game.relics[i]
@@ -1479,6 +1505,7 @@ func _draw_slots(vp: Vector2) -> void:
 			var rar: int = Cards.RELICS[id][0]
 			view.draw_rect(rr.grow(pop2 * 4.0), Pal.ink(0.5 + 0.3 * rar * 0.5, 1.0 + pop2), false, 1.0 + rar * 0.6)
 			_glyph(id, rp, 11.0 * (1.0 + 0.3 * pop2), Pal.ink(0.85, 1.0 + 0.8 * pop2), 1.3)
+			_draw_badge(id, rr)
 			if game.star(id) > 1:
 				var top: bool = game.star(id) >= Cards.MAX_STAR
 				for j in Cards.MAX_STAR:
@@ -2338,6 +2365,32 @@ func _draw_mood(vp: Vector2) -> void:
 
 
 
+# A card that just answered shakes in its slot for a moment.
+func _trig_shake(i: int) -> Vector2:
+	for tr in trigs:
+		if tr[0] == i and tr[2] < 0.32:
+			var q: float = 1.0 - tr[2] / 0.32
+			return Vector2(sin(tr[2] * 75.0) * 4.5 * q, -3.0 * q * q)
+	return Vector2.ZERO
+
+
+var badge_last := {}            # a growing card's corner number, as last drawn
+var badge_t := {}               # ...and when it last changed (it jumps)
+
+
+func _draw_badge(id: String, rr: Rect2) -> void:
+	var s: String = game.build.badge(id)
+	if s == "":
+		return
+	if badge_last.get(id, "") != s:
+		badge_last[id] = s
+		badge_t[id] = game.real_time
+	var j := clampf(1.0 - (game.real_time - float(badge_t.get(id, -9.0))) / 0.3, 0.0, 1.0)
+	var size := int(round(11.0 * (1.0 + 0.45 * j)))
+	# under the slot (above it are the tags)
+	view.draw_string(font_s, Vector2(rr.position.x - 8.0, rr.end.y + 18.0 - 3.0 * j), s, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x + 16.0, size, Pal.red(0.75 + 0.25 * j, 1.6 + j))
+
+
 func relic_trigger(i: int, text: String) -> void:
 	trigs.append([i, text, 0.0])
 	var vp := view.get_viewport_rect().size
@@ -2358,9 +2411,15 @@ func relic_slot_at() -> int:
 # Above the relic slots: what each card just added, rising; the tags you hold
 # with their counts (lit at two); on the pause screen, the swap.
 func _draw_build_row(vp: Vector2) -> void:
-	for tr in trigs:
+	for ti in trigs.size():
+		var tr: Array = trigs[ti]
 		var k: float = tr[2] / 1.1
-		var p := _relic_slot_i(tr[0], vp) + Vector2(0, -60.0 - 24.0 * Pal.ease_out(k))
+		# several answers from one card at once stack instead of printing over each other
+		var above := 0
+		for tj in range(ti + 1, trigs.size()):
+			if trigs[tj][0] == tr[0]:
+				above += 1
+		var p := _relic_slot_i(tr[0], vp) + Vector2(0, -60.0 - 24.0 * Pal.ease_out(k) - 18.0 * above)
 		var a := 1.0 - k * k
 		_text_c(font_b, tr[1], p - Vector2(0, 0), 16, Pal.red(a, 2.0))
 	var c: Dictionary = game.build.counts()
@@ -2371,11 +2430,23 @@ func _draw_build_row(vp: Vector2) -> void:
 		if n <= 0:
 			continue
 		var on := n >= 2
+		var four := n >= 4
 		var s := "%s %d" % [Build.tag_name(t), n]
-		view.draw_string(font_s, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Pal.ink(0.9 if on else 0.4, 1.4 if on else 1.0))
+		# reaching two or four: the tag flares for a moment
+		var f := clampf(1.0 - (game.real_time - float(game.build.lit.get(t, -9.0))) / 0.6, 0.0, 1.0)
+		var sw := font_s.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var col := Pal.ink(0.9 if on else 0.4, 1.4 if on else 1.0)
+		if four:
+			col = Pal.red(0.95, 1.8)
+		if f > 0.0:
+			col = col.lerp(Pal.red(1.0, 2.6), f)
+			view.draw_rect(Rect2(x - 4.0, y - 14.0, sw + 8.0, 20.0), Pal.red(0.25 * f, 2.0))
+		view.draw_string(font_s, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
 		if on:
-			view.draw_line(Vector2(x, y + 4.0), Vector2(x + font_s.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x, y + 4.0), Pal.red(0.8, 1.8), 1.5)
-		x += font_s.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
+			view.draw_line(Vector2(x, y + 4.0), Vector2(x + sw, y + 4.0), Pal.red(0.8, 1.8), 1.5)
+		if four:
+			view.draw_line(Vector2(x, y + 7.0), Vector2(x + sw, y + 7.0), Pal.red(0.8, 1.8), 1.5)
+		x += sw + 14.0
 	if paused and game.relics.size() > 1:
 		var sp := _relic_slot_i(0, vp)
 		var hs: String = Txt.t("swap_hint")

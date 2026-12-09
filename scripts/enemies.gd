@@ -130,6 +130,8 @@ class E:
 	var lag := 2.5
 	var orbit_a := 0.0
 	var bounce := 0.0           # knocked hard by a seized shell: a wall throws it back
+	var repel := false          # ...or by Repulse (magnet's evolution): the build deals the slam
+	var chill := 0.0            # touched a Light Wall scar: half speed while > 0
 	var pinned := 0.0           # rammed into a wall by a seized guard: recalls cut it twice as hard
 	var elite := false          # the harder way's: more of it, ringed red
 	var seen_at := -1.0         # when it last had you in sight (generated rooms)
@@ -394,9 +396,17 @@ func sweep(a: Vector2, b: Vector2, bullet, ret: bool) -> void:
 				dmg = maxf(0.0, e.hp - 1.0)
 			if dmg > 0.0:
 				_hit(e, dmg, d, q, ret)
+				if e.state == DEAD and bullet.child and game.build.tag4("split"):
+					game.build.on_child_kill(e.pos, d)
 			if ret and game.lv.magnet >= 3 and e.state == ALIVE:
-				# magnet lv3: a returning round drags what it pierces
-				e.knock += d * 420.0
+				if game.build.ev("magnet") == "magnet_b":
+					# Repulse: thrown clear, and a wall hurts
+					e.knock += d * 1100.0
+					e.bounce = 0.45
+					e.repel = true
+				else:
+					# magnet lv3: a returning round drags what it pierces
+					e.knock += d * 420.0
 			if ret and game.lv.chain > 0:
 				_chain(e, dmg)
 			if ret and e.state == ALIVE:
@@ -485,11 +495,11 @@ func _hit(e: E, dmg: float, dir: Vector2, at: Vector2, ret: bool) -> void:
 
 # Chain school: a returning hit arcs on to the next body nearby.
 func _chain(from: E, dmg: float) -> void:
-	var lvl: int = game.lv.chain
-	var frac: float = [0.0, 0.5, 0.6, 0.75][lvl]
+	var arcs: Array = game.build.chain_arcs(game.lv.chain)
+	var frac: float = arcs[1]
 	var done := {from.id: true}
 	var cur := from
-	for j in lvl:
+	for j in int(arcs[0]):
 		var best: E = null
 		var bd := 150.0
 		for o in list:
@@ -559,6 +569,7 @@ func aftershock_hit(e: E, dir: Vector2) -> void:
 func _die(e: E, dir: Vector2) -> void:
 	e.state = DEAD
 	_died(e)
+	game.build.on_die(e)
 	if e.kind == INSPECTOR:
 		var n := 0
 		for b in game.bullets.list:
@@ -772,6 +783,9 @@ func step(dt: float) -> void:
 					spd = 1.0
 				if game.has("magnetic_tip") and _near_round(e.pos, 120.0):
 					spd *= 1.0 - game.sv("magnetic_tip") / 100.0
+				if e.chill > 0.0:
+					e.chill -= dt
+					spd *= 0.5
 				var intended: Vector2 = e.pos + (e.vel * spd + e.knock) * dt
 				e.knock *= exp(-7.0 * dt)
 				e.pos = game.arena.push_circle(intended, e.r)
@@ -783,7 +797,11 @@ func step(dt: float) -> void:
 						var n := (e.pos - intended).normalized()
 						e.knock = e.knock.bounce(n) * 0.6
 						e.bounce = 0.0
-						game.possess.wall_slam(e, e.pos - n * e.r, n)
+						if e.repel:
+							e.repel = false
+							game.build.repel_slam(e, e.pos - n * e.r, n)
+						else:
+							game.possess.wall_slam(e, e.pos - n * e.r, n)
 						if e.state == DEAD:
 							i += 1
 							continue

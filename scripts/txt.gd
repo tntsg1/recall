@@ -91,6 +91,8 @@ const S := {
 	"swap_hint": ["依次点两个遗物，交换位置", "CLICK TWO RELICS TO SWAP THEM"],
 	"devx_deck": ["构筑样板 1", "BUILD SAMPLE 1"],
 	"devx_deck2": ["构筑样板 2", "BUILD SAMPLE 2"],
+	"devx_deck3": ["构筑样板 3", "BUILD SAMPLE 3"],
+	"devx_deck4": ["构筑样板 4", "BUILD SAMPLE 4"],
 	"note_climax_1": ["高潮 · 整个调车场一起压上来，分三批，一批比一批狠。撑到最后一列。", "CLIMAX · THE WHOLE YARD COMES AT ONCE, IN THREE WAVES, EACH WORSE. HOLD TO THE LAST TRAIN."],
 	"climax_1_0": ["① 编组进场", "① COUPLING UP"],
 	"climax_1_1": ["② 全场红灯", "② ALL SIGNALS RED"],

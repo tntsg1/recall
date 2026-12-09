@@ -73,6 +73,8 @@ class B:
 	var corrected := false      # a proofreader moved it; it stays where it was put
 	var curve_acc := 0.0        # turning in an airlock's draught since its last path point
 	var homing := false         # Homing (split's evolution): bends toward the nearest enemy
+	var sat := false            # Satellites (orbit's evolution): circles you until fired
+	var ignited := false        # Ignite: crossed a light scar on this way home
 	var plate := -1             # the hull plate it is embedded in (it rides, and yanks it when recalled)
 	var stasis := -1            # the stasis field holding it in mid-air
 	var walked := false         # its line has been run at light speed (once only)
@@ -383,6 +385,7 @@ func fire_from_orbit(aim_at: Vector2) -> bool:
 	best.bounces = game.build.bounce_count()
 	best.light = 0.0
 	best.orbited = false
+	best.sat = false
 	return true
 
 
@@ -480,6 +483,7 @@ func recall(from: Vector2) -> int:
 		b.light = 1.0
 		b.hit.clear()
 		b.via_done = false
+		b.ignited = false
 		b.dmg = RET_DMG * (0.6 if b.child and not b.foe else 1.0) * b.split_k
 		b.home_zero = b.foe and game.boss.alive()
 		b.zero_pass = false
@@ -497,10 +501,12 @@ func recall(from: Vector2) -> int:
 		var cl: int = game.lv.charge
 		if cl > 0:
 			# Charge school: the longer it waited, the harder it comes back
-			b.dmg *= 1.0 + 0.1 * minf(b.life, 10.0 if cl == 1 else 20.0)
+			b.dmg *= game.build.charge_k(cl, b.life)
 		b.piercer = cl >= 3 and b.life >= 8.0
 		if game.has("edge"):
 			b.dmg *= pow(1.0 + game.sv("edge") / 100.0, b.bends)
+		if b.bends > 0 and game.build.tag4("path"):
+			b.dmg *= pow(1.15, b.bends)
 		b.orbited = false
 		# Critical Hold: a round about to go out comes back twice as hard
 		b.crit = game.has("critical") and life_max - b.life <= 3.0
@@ -516,28 +522,47 @@ func recall(from: Vector2) -> int:
 func _shadows(c: Array[B], gap: float) -> void:
 	var lvl: int = game.lv.get("shadow", 0)
 	var encore: bool = game.take_encore()
-	if lvl <= 0 and not encore:
+	var four: bool = game.build.tag4("recall")
+	if lvl <= 0 and not encore and not four:
 		return
-	var count := c.size() if (lvl >= 3 or encore) else (4 if lvl == 1 else 8)
+	var count := c.size() if (lvl >= 3 or encore) else (4 if lvl == 1 else (8 if lvl == 2 else 0))
+	if four:
+		count = maxi(count, 3)
+	var evo: String = game.build.ev("shadow") if lvl > 0 else ""
 	var k := 0
 	for b in c:
 		if b.child or k >= count or list.size() >= CHILD_MAX:
 			continue
 		k += 1
-		var s := B.new()
-		s.child = true
-		s.shadow = true
-		s.path = b.path.duplicate()
-		s.cum = b.cum.duplicate()
-		s.pos = b.pos
-		s.dir = b.dir
-		s.state = PULL
-		s.t = 0.0
-		s.delay = b.delay + 0.3
-		s.light = 1.0
-		s.dmg = b.dmg * (game.sv("encore") / 100.0 if encore else 0.5)
-		s.seed = randf() * 100.0
+		var s := _shadow_of(b, 0.3, game.sv("encore") / 100.0 if encore else 0.5)
+		if evo == "shadow_b" and not encore:
+			# Solid Shadow: it stays in the wall, for the next recall
+			s.state = EMBED
+			s.light = 0.0
+			s.life = 0.0
+			s.split_k = 0.8
+		elif evo == "shadow_a" and list.size() < CHILD_MAX - 1:
+			# Twin Shadow: one more behind it
+			list.append(s)
+			s = _shadow_of(b, 0.6, 0.5)
 		list.append(s)
+
+
+func _shadow_of(b: B, lag: float, share: float) -> B:
+	var s := B.new()
+	s.child = true
+	s.shadow = true
+	s.path = b.path.duplicate()
+	s.cum = b.cum.duplicate()
+	s.pos = b.pos
+	s.dir = b.dir
+	s.state = PULL
+	s.t = 0.0
+	s.delay = b.delay + lag
+	s.light = 1.0
+	s.dmg = b.dmg * share
+	s.seed = randf() * 100.0
+	return s
 
 
 func step(dt: float, real_dt: float) -> void:
@@ -868,7 +893,7 @@ func _return(b: B, dt: float) -> void:
 		return
 	for k in pts.size() - 1:
 		if not b.foe:
-			game.build.notch_cross(pts[k], pts[k + 1])
+			game.build.notch_cross(pts[k], pts[k + 1], b)
 		if game.scan_rings.active():
 			game.scan_rings.cross(pts[k], pts[k + 1], b)
 		if game.boss is Observed:
@@ -934,7 +959,7 @@ func _return(b: B, dt: float) -> void:
 			return
 		game.on_return_arrive(b)
 		if game.lv.blast > 0 and b.charge > 0:
-			game.blast(b.last_hit, b.charge)
+			game.blast(b.last_hit, b.charge, b.dir)
 		b.charge = 0
 		if b.foe and b.home_zero:
 			# its own round, recalled by you: on into Zero
@@ -971,6 +996,13 @@ func _enter_orbit(b: B) -> void:
 	b.orbit_from = b.pos
 	b.orbit_a = (b.pos - game.player.pos).angle()
 	b.orbit_r = (42.0 + float(orbit_count() % 3) * 11.0) * (1.4 if game.has("wide_ring") else 1.0)
+	b.sat = false
+	if game.build.ev("orbit") == "orbit_a":
+		var n := 0
+		for o in list:
+			if o.sat:
+				n += 1
+		b.sat = n < Build.SAT_MAX
 	b.hit.clear()
 	b.hist = PackedVector2Array([b.pos])
 	game.sfx.play("lit", 1.4, -16.0)
@@ -994,14 +1026,35 @@ func _orbit(b: B, dt: float) -> void:
 		b.hit.clear()
 	b.dmg = ORBIT_DMG * (1.0 + game.sv("wide_ring") / 100.0 if game.has("wide_ring") else 1.0)
 	game.enemies.sweep(prev, p, b, false)
-	b.orbit_left -= dt
+	if not b.sat:
+		b.orbit_left -= dt
 	if b.orbit_left <= 0.0:
+		if game.build.ev("orbit") == "orbit_b" and _sling(b):
+			return
 		if b.child:
 			b.state = FADE
 			b.t = 0.0
 		else:
 			_go_home(b)
 			b.home_dur = 0.12
+
+
+# Slingshot (orbit's evolution): a ring round whose time is up flies at the
+# nearest enemy and embeds as usual, ready for the next recall.
+func _sling(b: B) -> bool:
+	var best = null
+	var bd := 900.0
+	for e in game.enemies.list:
+		if e.state == Enemies.ALIVE and e.pos.distance_to(b.pos) < bd:
+			bd = e.pos.distance_to(b.pos)
+			best = e
+	if best == null:
+		return false
+	fling(b, best.pos - b.pos)
+	b.light = 0.0
+	b.sat = false
+	game.fx.spark(b.pos, b.dir * 400.0, 0.12, Pal.you(0.9, 2.0), 1.4, 12.0)
+	return true
 
 
 # ---------------------------------------------------------------- drawing
@@ -1343,6 +1396,12 @@ func _draw_glow() -> void:
 # Chain Reaction: one split round out of a recall's kill (it counts as a split).
 func spit(at: Vector2, dir: Vector2) -> void:
 	if list.size() >= CHILD_MAX:
+		return
+	var live := 0
+	for o in list:
+		if o.child and o.state != FADE:
+			live += 1
+	if live >= SPLIT_LIVE:
 		return
 	var c := B.new()
 	c.child = true

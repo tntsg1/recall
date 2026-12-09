@@ -129,10 +129,10 @@ func try_start(move: Vector2) -> bool:
 	at_in = b.sample(s)
 	b.walked = true
 	if level() >= 1:
-		burn = {"pts": PackedVector2Array([at_in]), "life": BURN_LIFE, "tick": 0.0}
+		burn = {"pts": PackedVector2Array([at_in]), "life": game.build.burn_life(), "tick": 0.0}
 		burns.append(burn)
 	var pl = game.player
-	pl.dash_cd = Player.DASH_CD * (1.0 - game.sv("lightstep") / 100.0 if game.has("lightstep") else 1.0)
+	pl.dash_cd = Player.DASH_CD * (1.0 - game.sv("lightstep") / 100.0 if game.has("lightstep") else 1.0) * (0.5 if game.build.ev("walk") == "walk_a" else 1.0)
 	pl.dash_t = 0.0
 	pl.invuln = maxf(pl.invuln, absf(to - s) / SPEED + 0.2)
 	pl.light = 0.6
@@ -284,6 +284,8 @@ func _burn_tick(pts: PackedVector2Array) -> void:
 		for k in pts.size() - 1:
 			if Geometry2D.get_closest_point_to_segment(e.pos, pts[k], pts[k + 1]).distance_to(e.pos) < e.r + BURN_R:
 				game.enemies.burn_hit(e, (pts[k + 1] - pts[k]).normalized(), dmg)
+				if game.build.ev("walk") == "walk_b":
+					e.chill = BURN_TICK + 0.15
 				break
 	var boss = game.boss
 	if boss == null or not boss.alive():
