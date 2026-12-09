@@ -28,9 +28,9 @@ const RELIC_TAGS := {
 }
 const EVOS := {"split": ["split_a", "split_b"], "bounce": ["bounce_a", "bounce_b"]}
 const EVO_TEXT := {
-	"split_a": ["裂变", "FISSION", "每次分裂出 4 颗，单颗伤害降到上一代的 60%，可以多分裂一代。", "Each split makes 4 rounds at 60% of the last generation's damage, and one more generation can split."],
+	"split_a": ["裂变", "FISSION", "射出的子弹分裂时分出 4 颗，单颗伤害降到 60%。", "A fired round splits into 4, each at 60% damage."],
 	"split_b": ["归巢", "HOMING", "分裂弹出生后会拐向最近的敌人，回收时沿新路线返回。", "Split rounds bend toward the nearest enemy, and come home along the bent path."],
-	"bounce_a": ["弹幕墙", "BARRAGE", "反弹次数 +3，每反弹一次，这颗子弹伤害 +10%。", "+3 bounces; each bounce raises that round's damage by 10%."],
+	"bounce_a": ["弹幕墙", "BARRAGE", "射出的子弹反弹次数 +3，每反弹一次，这颗子弹伤害 +10%。", "Fired rounds bounce 3 more times; each bounce raises that round's damage by 10%."],
 	"bounce_b": ["折返", "RICOCHET", "子弹反弹时，会朝前方最近的敌人折射。", "A bouncing round turns toward the nearest enemy in front of the wall."],
 }
 const ECHO_PER := 0.02        # echo room: +2% a stack on a recall
@@ -156,8 +156,10 @@ func scaled(id: String, v: float) -> float:
 
 
 # ---------------------------------------------------------------- what the tags and evolutions change
-func bounce_count() -> int:
-	return game.lv.bounce + (1 if tag2("path") else 0) + (3 if evo.get("bounce", "") == "bounce_a" else 0)
+# Barrage's +3 is for the rounds you fire, not their split-offs (the screen
+# filled with ricocheting fragments in the first test run).
+func bounce_count(child: bool = false) -> int:
+	return game.lv.bounce + (1 if tag2("path") else 0) + (3 if evo.get("bounce", "") == "bounce_a" and not child else 0)
 
 
 func split_fall() -> float:
@@ -166,14 +168,15 @@ func split_fall() -> float:
 	return 0.9 if tag2("split") else Bullets.SPLIT_FALL
 
 
-func split_n(lvl: int) -> int:
-	if evo.get("split", "") == "split_a":
+# Fission makes four only out of a fired round; its split-offs split as before.
+func split_n(lvl: int, gen: int = 0) -> int:
+	if evo.get("split", "") == "split_a" and gen == 0:
 		return 4
 	return 3 if lvl >= 3 else 2
 
 
 func split_gens() -> int:
-	return 3 if evo.get("split", "") == "split_a" else 2
+	return 2
 
 
 func return_speed() -> float:

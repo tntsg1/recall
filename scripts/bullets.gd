@@ -12,6 +12,7 @@ const LIFE := 12.0
 const WARN := 3.0
 const MAX := 600
 const CHILD_MAX := 260   # past this, splits fold into damage; originals always get a slot
+const SPLIT_LIVE := 90    # split rounds in play at once; past this a split folds into the parent's damage
 const OUT_DMG := 10.0
 const RET_DMG := 20.0
 const LIGHT_SPEED := 2600.0   # px per real second the "light up" ripple spreads
@@ -188,7 +189,7 @@ func twin(origin: Vector2, dir: Vector2) -> void:
 	c.cum = PackedFloat32Array([0.0, 0.0])
 	c.seed = randf() * 100.0
 	c.dmg = CHILD_DMG
-	c.bounces = game.build.bounce_count()
+	c.bounces = game.build.bounce_count(true)
 	list.append(c)
 
 
@@ -391,14 +392,19 @@ func split(b: B, at: Vector2, dir: Vector2, s_at: float) -> void:
 	var lvl: int = game.lv.split
 	if lvl <= 0 or b.gen >= game.build.split_gens():
 		return
-	var n: int = game.build.split_n(lvl)
+	var n: int = game.build.split_n(lvl, b.gen)
+	var live := 0
+	for o in list:
+		if o.child and o.state != FADE:
+			live += 1
 	var base := b.sub(0.0, s_at)
 	for k in n:
 		var spread := 0.0 if n == 1 else lerpf(-0.42, 0.42, float(k) / (n - 1))
-		if list.size() >= CHILD_MAX:
+		if list.size() >= CHILD_MAX or live >= SPLIT_LIVE:
 			# over the cap the extra rounds fold into the parent's damage
 			b.dmg += CHILD_DMG
 			continue
+		live += 1
 		var c := B.new()
 		c.child = true
 		c.gen = b.gen + 1
@@ -417,7 +423,7 @@ func split(b: B, at: Vector2, dir: Vector2, s_at: float) -> void:
 		c.seed = randf() * 100.0
 		c.hit = b.hit.duplicate()
 		c.dmg = CHILD_DMG * c.split_k
-		c.bounces = game.build.bounce_count() if game.lv.bounce >= 3 else 0
+		c.bounces = game.build.bounce_count(true) if game.lv.bounce >= 3 else 0
 		if game.has("prism_split"):
 			# Prism Split: a split round glances off the first wall it meets
 			c.bounces = maxi(c.bounces, 1)
@@ -1207,6 +1213,12 @@ func _poly_r(pts: PackedVector2Array, c: Color) -> void:
 
 
 func _draw_paths() -> void:
+	# many red lines at once thin out, so a storm of rounds stays readable
+	var reds := 0
+	for b in list:
+		if b.state == PULL or b.state == RETURN or (b.state == EMBED and b.light > 0.0):
+			reds += 1
+	var thin := clampf(40.0 / maxf(1.0, reds), 0.25, 1.0)
 	_sw.clear()
 	_cw.clear()
 	_sr.clear()
@@ -1241,7 +1253,7 @@ func _draw_paths() -> void:
 			elif b.light > 0.0:
 				var tot := b.total()
 				var pv := Pal.ease_io(b.preview)
-				_poly_r(b.path if pv >= 1.0 else b.sub(tot, tot * (1.0 - pv)), Pal.red(0.55 * b.light, 1.8))
+				_poly_r(b.path if pv >= 1.0 else b.sub(tot, tot * (1.0 - pv)), Pal.red(0.55 * b.light * thin * (0.6 if b.child else 1.0), 1.8))
 				# a pulse runs the route toward the firing point while you hold
 				var pulse := fmod(game.real_time * 1.6 + b.seed, 1.0)
 				if pv > pulse:
@@ -1265,7 +1277,7 @@ func _draw_paths() -> void:
 		elif b.state == PULL or b.state == RETURN:
 			var upto := b.s if b.state == RETURN else b.total()
 			if upto > 0.0:
-				_poly_r(b.sub(upto, 0.0), Pal.red(0.3, 1.4))
+				_poly_r(b.sub(upto, 0.0), Pal.red(0.3 * thin * (0.6 if b.child else 1.0), 1.4))
 			var key2 := Vector2i(roundi(b.path[0].x / 3.0), roundi(b.path[0].y / 3.0))
 			origins[key2] = 1.0
 			_so.append(b.path[0])
