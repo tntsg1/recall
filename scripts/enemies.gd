@@ -1475,7 +1475,10 @@ func _draw() -> void:
 		var sc := Transform2D(Vector2(1.0 - sq, 0), Vector2(0, 1.0 + sq * 0.7), Vector2.ZERO)
 		var tr := Transform2D(0.0, e.pos + shake) * basis * sc * basis.affine_inverse() * Transform2D(e.rot, Vector2.ZERO) * Transform2D(Vector2(extra, 0), Vector2(0, 1.0 / maxf(extra, 0.5)), Vector2.ZERO)
 		var col := Pal.foe(dim).lerp(Pal.red(dim, 2.4), e.red * 0.85)
-		if ACCENT.has(e.kind):
+		if ACCENT.has(e.kind) and LOOK != 0:
+			if e.kind == BYSTANDER:
+				col = Pal.foe(0.45 * dim)
+		elif ACCENT.has(e.kind):
 			col = acc(e.kind, dim, 1.25).lerp(Pal.red(dim, 2.4), e.red * 0.85)
 			if e.kind == BYSTANDER:
 				col = acc(BYSTANDER, 0.45 * dim, 1.0)
@@ -1537,6 +1540,12 @@ func _draw() -> void:
 			var top := e.pos + Vector2(0, -er - 14.0)
 			draw_colored_polygon(PackedVector2Array([top + Vector2(-8, -7), top + Vector2(8, -7), top + Vector2(0, 4)]), Pal.red(0.95 * dim, 2.2))
 		var whole := _edges_left(e)
+		if LOOK == 2 and ACCENT.has(e.kind) and e.kind != BYSTANDER and e.state == ALIVE:
+			# a dark body inside the white line: it reads as a thing, not a wire
+			var body := PackedVector2Array()
+			for k in pts.size() - 1:
+				body.append(tr * pts[k])
+			draw_colored_polygon(body, Color(0.02, 0.02, 0.025, 0.85 * dim))
 		# a phaser: filled while solid, only a dashed outline while faint
 		var faint_now: bool = e.kind == PHASE and e.state == ALIVE and phased(e)
 		if e.kind == PHASE and e.state == ALIVE and not faint_now:
@@ -1559,7 +1568,8 @@ func _draw() -> void:
 				var out := (m - e.pos).normalized() * 2.5
 				draw_line(a, a.lerp(m, 0.62) + out, Pal.foe(0.42 * dim), 1.5)
 				draw_line(b, b.lerp(m, 0.55) + out * 0.6, Pal.foe(0.42 * dim), 1.5)
-		_core(e, tr, 1.0, col)
+		if not (LOOK == 2 and ACCENT.has(e.kind)):
+			_core(e, tr, 1.0, col)
 		if e.kind == GUARD:
 			_draw_shield(e, dim, 1.0)
 		if e.kind == LEECH:
@@ -1624,6 +1634,8 @@ func _draw() -> void:
 				draw_polyline(sl, Pal.red(0.9 * dim, 2.0), 1.5)
 				draw_line(tip, q, Pal.red(0.25 * dim, 1.4), 1.0)
 		_draw_extra(e, tr, dim)
+		if LOOK == 2 and ACCENT.has(e.kind) and e.kind != BYSTANDER:
+			_heart(e, tr, dim)
 		if e.kind == CHARGER and e.mode == STUN:
 			for k in 3:
 				var a3 := e.t * 5.0 + TAU * k / 3.0
@@ -2198,7 +2210,16 @@ func _draw_extra(e: E, tr: Transform2D, dim: float) -> void:
 			draw_rect(Rect2(tr * Vector2(sw, e.r * 1.15) - Vector2(4, 3), Vector2(8, 6)), pc, false, 1.2)
 
 
+# How the chapters' own enemies wear colour (being compared, 2026-12-08):
+# 0 the whole body in the chapter's colour; 1 none, all white line; 2 a white
+# body, the chapter's colour (softened) only on its small details.
+static var LOOK := 2
+
+
 func acc(kind: int, a: float, k: float = 1.0) -> Color:
+	if LOOK != 0:
+		# the details stay white and quiet; the chapter's colour is the heart alone
+		return Pal.ink(a * (0.62 if LOOK == 2 else 1.0), k)
 	var c: Color = ACCENT[kind]
 	return Color(c.r * k, c.g * k, c.b * k, Pal.ink(a).a)
 
@@ -3028,8 +3049,10 @@ func _draw_bureau(e: E, tr: Transform2D, dim: float) -> void:
 					fresh.append(p0)
 					fresh.append(p1)
 			if live_pts.size() > 0:
-				draw_multiline(live_pts, acc(CABLER, 0.22 * dim, 1.2), 8.0)
-				draw_multiline(live_pts, acc(CABLER, dim, 1.8), 2.4)
+				# live cable cuts: red, like every other thing that hurts
+				var lc := Pal.red(dim, 1.8) if LOOK != 0 else acc(CABLER, dim, 1.8)
+				draw_multiline(live_pts, Color(lc.r, lc.g, lc.b, lc.a * 0.22), 8.0)
+				draw_multiline(live_pts, lc, 2.4)
 			if fresh.size() > 0:
 				draw_multiline(fresh, acc(CABLER, 0.45 * dim, 1.0), 1.5)
 			# the reel on its back, turning as it pays out
@@ -3505,3 +3528,18 @@ func _step_choirs(dt: float, pl: Vector2) -> void:
 				if nx != null and Geometry2D.get_closest_point_to_segment(pl, o.pos, nx.pos).distance_to(pl) < Player.R + 2.0:
 					game.on_player_hit((pl - o.pos).normalized().orthogonal(), o)
 					break
+
+
+# The one touch of colour on a chapter's own enemy: a glowing heart in the
+# chapter's colour, where the old enemies have their white core.
+func _heart(e: E, tr: Transform2D, dim: float) -> void:
+	var c: Color = ACCENT[e.kind]
+	var beat := 0.5 + 0.5 * sin(e.t * 3.0 + e.seed)
+	var hr := e.r * (1.25 + 0.12 * beat)
+	draw_texture_rect(halo_tex, Rect2(e.pos - Vector2(hr, hr), Vector2(hr, hr) * 2.0), false, Color(c.r, c.g, c.b, (0.22 + 0.1 * beat) * dim))
+	var rr := maxf(3.5, e.r * 0.3)
+	var poly := PackedVector2Array()
+	for j in 4:
+		poly.append(tr * (Vector2.from_angle(TAU * j / 4.0 + PI / 4.0) * rr))
+	draw_colored_polygon(poly, Color(c.r * 1.5, c.g * 1.5, c.b * 1.5, dim))
+	draw_circle(e.pos, maxf(1.2, rr * 0.3), Pal.ink(0.9 * dim, 2.0))
