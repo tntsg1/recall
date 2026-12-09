@@ -15,7 +15,8 @@ WORK.mkdir(parents=True, exist_ok=True)
 SR = 44100
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 rng = np.random.default_rng(7)
-# Sounds the user generated (2026-11-13, files in assets/audio): never synthesized over.
+# Kept as they are in assets/audio, never synthesized over: since 2026-12-08 these are the
+# versions from the Steam demo build (commit cc55900), which the user likes best.
 FROM_FILES = {'dash', 'dash_e', 'focus', 'expire', 'windup', 'slam', 'brake', 'core', 'boss_die', 'card', 'reroll', 'title', 'p_blast', 'p_well', 'p_finish'}
 
 

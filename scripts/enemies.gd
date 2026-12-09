@@ -67,13 +67,13 @@ const RAIL_VIOLET := Color(0.68, 0.5, 1.0)   # chapter 5, the superconducting li
 const VOLT_PINK := Color(1.0, 0.4, 0.85)     # chapter 6, the energy bureau
 const LIME := Color(0.75, 1.0, 0.2)          # chapter 7, the bureau of thought
 const PAPER := Color(0.9, 0.75, 0.5)         # chapter 8, the deep archive
-const ICE := Color(0.9, 0.95, 1.0)           # chapter 9, the orbital elevator
+const AMBER := Color(1.0, 0.68, 0.15)      # chapter 9, the orbital elevator (warning amber)
 const ACCENT := {COUPLER: RUST, SIGNAL: RUST, QUEUE: FILE_BLUE, QSEG: FILE_BLUE, REGISTRAR: FILE_BLUE, TURNSTILE: FILE_BLUE,
 	HOUND: STERILE, DUD: STERILE, BYSTANDER: STERILE,
 	HOPPER: CAN_YELLOW, CAN: CAN_YELLOW, FORKLIFT: CAN_YELLOW,
 	SLED: RAIL_VIOLET, CONSIST: RAIL_VIOLET, CAR: RAIL_VIOLET, PANTO: RAIL_VIOLET,
 	SURGE: VOLT_PINK, CABLER: VOLT_PINK,
-	SUBWOOFER: LIME, CHOIR: LIME, FORGER: PAPER, REDACTOR: PAPER, DRIFTER: ICE, BOOTMAN: ICE, TANK: ICE}
+	SUBWOOFER: LIME, CHOIR: LIME, FORGER: PAPER, REDACTOR: PAPER, DRIFTER: AMBER, BOOTMAN: AMBER, TANK: AMBER}
 const CHAIN_MIN := 140.0      # a coupled pair's chain goes taut between these
 const CHAIN_MAX := 290.0
 const CHAIN_WARN := 0.5
