@@ -131,6 +131,15 @@ func _mood() -> Dictionary:
 		m.base = 0.6
 		return m
 	var boss_on: bool = game.boss.alive()
+	if w.arc() and not boss_on:
+		# the long wave: quiet rooms keep only the drone; the climax brings everything
+		var k: float = game.intens
+		m.pulse = clampf((k - 0.12) / 0.2, 0.0, 1.0)
+		m.glass = clampf((k - 0.3) / 0.45, 0.0, 1.0)
+		m.boss = clampf((k - 0.86) / 0.1, 0.0, 1.0) * 0.75
+		if game.picking:
+			m.glass = maxf(m.glass, 0.3)
+		return m
 	if w.phase == Waves.FIGHT:
 		m.pulse = 1.0
 		var crowd := clampf(game.enemies.remaining() / 14.0, 0.0, 1.0)

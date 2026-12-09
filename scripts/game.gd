@@ -125,6 +125,8 @@ var first_blood_ready := false
 var phoenix_used := false
 var pass_first = null
 var max_cracks := CRACKS
+var intens := 0.0            # how hard the chapter is pushing right now (0 rest .. 1 climax/boss), smoothed
+var climax_k := 0.0          # 1 while the climax runs (the camera leans in)
 var wave_longhold := false
 var pass_focus := false
 var pass_big := false
@@ -1053,6 +1055,9 @@ func _run_frame(dt: float) -> void:
 	_update_pass()
 	if prof_on:
 		_lap("regen+pass")
+	intens = Pal.damp(intens, intensity(), 1.6, dt)
+	var climax_on: bool = wave_ctl.arc() and wave_ctl.index == Waves.CLIMAX and wave_ctl.phase == Waves.FIGHT
+	climax_k = Pal.damp(climax_k, 1.0 if climax_on else 0.0, 1.2, dt)
 	cam.step(dt)
 	post.step(dt)
 	hud.step(dt)
@@ -1531,7 +1536,7 @@ func orbit_take(b) -> bool:
 
 
 func start_pick() -> void:
-	offers = Cards.offer(self)
+	offers = _offers_now()
 	if offers.is_empty():
 		wave_ctl.pick_done()
 		return
@@ -1545,7 +1550,7 @@ func reroll() -> void:
 		return
 	rerolls -= 1
 	rerolled = true
-	offers = Cards.offer(self)
+	offers = _offers_now()
 	hud.show_cards(offers)
 	sfx.play("reroll", 1.0, -3.0)
 	cam.punch(0.015)
@@ -1699,6 +1704,10 @@ func _lose_relic(id: String) -> void:
 
 func _use_item(id: String) -> void:
 	match id:
+		"rest_mend":
+			cracks = max_cracks
+			hud.crack_mend(cracks)
+			sfx.play("mend", 0.9, -2.0)
 		"patch":
 			cracks = mini(max_cracks, cracks + 1)
 			hud.crack_mend(cracks)
@@ -1923,6 +1932,10 @@ func on_wave_title(index: int, note: String) -> void:
 		note = "note_lightwalk"
 	hud.wave_title(index, note)
 	sfx.play("title", 1.0, -4.0)
+	if wave_ctl.arc() and index == Waves.REST and tutorial == null:
+		var key := "rest_radio_%d" % Chapters.story(chapter)
+		if Txt.has(key):
+			hud.radio(Txt.t(key))
 
 
 func on_wave_clear(index: int, time: float, grade: String) -> void:
@@ -2046,3 +2059,54 @@ func on_ammo_home(_b) -> void:
 	hud.ammo_in()
 	sfx.play("home", minf(2.2, 0.9 + home_streak * 0.03), -9.0)
 	fx.flash(player.pos, 26.0, 0.1, Pal.red(0.2, 1.6))
+
+
+
+func _offers_now() -> Array:
+	if wave_ctl.arc() and wave_ctl.index == Waves.REST:
+		return Cards.rest_offer(self)
+	return Cards.offer(self, 2 if wave_ctl.arc() and wave_ctl.index == Waves.CLIMAX else 0)
+
+
+# The chapter's long wave: quiet between fights and in the breather room, the
+# fights in between, the climax rising part by part, the boss at the top.
+func intensity() -> float:
+	var w = wave_ctl
+	if lost or w.phase == Waves.DONE:
+		return 0.0
+	if boss.alive():
+		return 1.0
+	if w.phase != Waves.FIGHT or (w.arc() and w.index == Waves.REST):
+		return 0.04
+	if w.arc() and w.index == Waves.CLIMAX:
+		return 0.55 if w.seg_gap >= 0.0 else 0.76 + 0.12 * w.seg
+	var crowd := clampf(enemies.remaining() / 14.0, 0.0, 1.0)
+	return 0.3 + 0.3 * crowd
+
+
+# A part of the climax comes in: its name across the screen; the second part
+# turns every signal red at once.
+func on_climax_part(part: int) -> void:
+	var key := "climax_%d_%d" % [Chapters.story(chapter), part]
+	if Txt.has(key):
+		hud.flash_text(Txt.t(key), Vector2(960.0, 300.0), true)
+	sfx.play("horn", 0.8 + 0.15 * part, -6.0)
+	cam.add_trauma(0.15 + 0.1 * part)
+	post.pulse(0.004 + 0.002 * part)
+	if part == 1:
+		for e in enemies.list:
+			if e.state == Enemies.ALIVE or e.state == Enemies.SPAWN:
+				e.rush = 8.0
+				fx.ring(e.pos, e.r, e.r * 3.0, 0.4, Pal.red(0.8, 2.0), 2.0)
+
+
+# The last of the climax falls: a held breath, the rounds come home, the line
+# is clear.
+func on_climax_done() -> void:
+	add_hitstop(0.22)
+	cam.add_trauma(0.35)
+	cam.punch(0.05)
+	post.shock(screen_uv(player.pos), 1.2, 1.6)
+	hud.flash_text(Txt.t("climax_done"), Vector2(960.0, 360.0), true)
+	sfx.play("p_finish", 0.8, -2.0)
+	bullets.recall(player.pos)

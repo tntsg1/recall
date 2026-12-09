@@ -363,6 +363,7 @@ func _step_host(dt: float) -> void:
 func _draw_view() -> void:
 	var vp := view.get_viewport_rect().size
 	var f: float = game.focus
+	_draw_mood(vp)
 	_draw_band_shade(vp)
 	_draw_reticle(f)
 	# ammo
@@ -2273,3 +2274,26 @@ func _draw_pause(vp: Vector2) -> void:
 		view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_text_c(font_s, Txt.t("pause_keys"), Vector2(vp.x / 2.0, vp.y * 0.44 + 350.0), 14, Pal.ink(0.4 * a))
 	_draw_build(vp, a)
+
+
+
+# The long wave on screen: the climax breathes red at the edges; the breather
+# room is a shade darker and warmer.
+func _draw_mood(vp: Vector2) -> void:
+	if not game.wave_ctl.arc():
+		return
+	var k: float = game.climax_k
+	if k > 0.01:
+		var beat: float = 1.0 - game.sfx.beat_frac()
+		var a := k * (0.045 + 0.055 * beat * beat)
+		var c := Pal.red(a, 0.9)
+		var z := Color(c.r, c.g, c.b, 0.0)
+		var th := 230.0
+		view.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(vp.x, 0), Vector2(vp.x, th), Vector2(0, th)]), PackedColorArray([c, c, z, z]))
+		view.draw_polygon(PackedVector2Array([Vector2(0, vp.y - th), Vector2(vp.x, vp.y - th), vp, Vector2(0, vp.y)]), PackedColorArray([z, z, c, c]))
+		view.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(th, 0), Vector2(th, vp.y), Vector2(0, vp.y)]), PackedColorArray([c, z, z, c]))
+		view.draw_polygon(PackedVector2Array([Vector2(vp.x - th, 0), Vector2(vp.x, 0), vp, Vector2(vp.x - th, vp.y)]), PackedColorArray([z, c, c, z]))
+	var w = game.wave_ctl
+	if w.index == Waves.REST and not game.boss.alive():
+		var q := clampf(1.0 - game.intens / 0.2, 0.0, 1.0)
+		view.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.1, 0.055, 0.02, 0.16 * q))

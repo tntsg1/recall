@@ -41,6 +41,15 @@ const BT := Enemies.BOOTMAN
 const TK := Enemies.TANK
 const COUNT := 7
 const BOSS := 6
+# The chapter as one long wave (2026-12-08, sample in chapter 1): warm-up,
+# two teaching waves, a pressing wave, the climax in three parts, a breather
+# room with a choice of three, then the boss. Picks only after waves 2-4.
+static var ARC: Array = [1]
+const CLIMAX := 4
+const REST := 5
+const SEG_MAX := 15.0         # a climax part ends when it is cleared, or after this long
+const SEG_GAP := 3.0          # and the next comes after this lull
+const ARC_NOTES := {1: {0: "note_guard", 1: "note_charger", 2: "note_coupler", 3: "note_signal", 4: "note_climax_1", 5: "note_rest"}}
 const COST := {C: 1, G: 5, H: 4, P: 3, L: 3, U: 4, E: 3, I: 3, W: 3, X: 2, F: 3, K: 4, N: 3, Q: 5, R: 4, T: 5, D: 4, B: 3, Y: 0, A: 6, J: 5, M: 5, V: 7, Z: 4, S: 4, O: 3, WF: 5, CR: 9, FG: 5, RD: 5, DF: 1, BT: 5, TK: 2}
 const BUDGET := [16, 22, 28, 32, 40, 48]
 # the waves' own notes, by enemy pool (the boss wave's note comes from Chapters)
@@ -61,6 +70,9 @@ var plan: Array = []      # per wave: {groups: [[delay, kind, count, side]], par
 var chapter := 0
 var pool := 0                 # which enemies this chapter teaches and mixes (Chapters)
 var chapter_log: Array = []   # finished chapters: [label, time, grades]
+var seg := 0                  # the climax's part (0-2)
+var seg_start := 0.0
+var seg_gap := -1.0           # >= 0: the lull between two parts, counting up
 
 
 func _ready() -> void:
@@ -83,7 +95,7 @@ func start_chapter(ch: int) -> void:
 func _build_plan() -> void:
 	plan.clear()
 	for i in BOSS:
-		plan.append(_wave_plan(i, 1.0, false))
+		plan.append(_arc_plan(i, 1.0, false) if arc() else _wave_plan(i, 1.0, false))
 	plan.append({"groups": [], "par": Chapters.at(chapter).par})
 
 
@@ -330,7 +342,7 @@ func _wave_plan(i: int, more: float, elite: bool) -> Dictionary:
 # The harder way was taken into wave i's room: more of everything, and an elite.
 func harder(i: int) -> void:
 	if i < BOSS:
-		plan[i] = _wave_plan(i, 1.3, true)
+		plan[i] = _arc_plan(i, 1.3, true) if arc() else _wave_plan(i, 1.3, true)
 
 
 func time_now() -> float:
@@ -368,7 +380,12 @@ func step(dt: float) -> void:
 				clock = 0.0
 				penalty = 0.0
 				queue = (plan[index].groups as Array).duplicate(true)
+				seg = 0
+				seg_start = 0.0
+				seg_gap = -1.0
 				game.on_wave_start()
+				if arc() and index == CLIMAX:
+					game.on_climax_part(0)
 				if index == BOSS:
 					game.boss.start()
 		FIGHT:
@@ -376,17 +393,26 @@ func step(dt: float) -> void:
 			var k := 0
 			while k < queue.size():
 				var q: Array = queue[k]
-				if t >= q[0]:
+				var qs: int = q[5] if q.size() > 5 else 0
+				if qs <= seg and seg_gap < 0.0 and t - seg_start >= q[0]:
 					_spawn_group(q[1], q[2], q[3], q.size() > 4 and q[4])
 					queue.remove_at(k)
 				else:
 					k += 1
+			if arc() and index == CLIMAX:
+				_step_parts(dt)
 			var boss_up: bool = index == BOSS and game.boss.state != Boss.DEAD
 			if queue.is_empty() and game.enemies.remaining() == 0 and not boss_up:
 				var tm := time_now()
 				var g := grade_for(index, tm)
+				if arc() and index == REST:
+					# the breather is not timed
+					tm = 0.0
+					g = "-"
 				results.append([tm, g])
 				phase = CLEAR
+				if arc() and index == CLIMAX:
+					game.on_climax_done()
 				t = 0.0
 				game.wave_half = false
 				game.on_wave_clear(index, tm, g)
@@ -403,8 +429,13 @@ func step(dt: float) -> void:
 			# the run ends after the last chapter's boss; other bosses lead on
 			var last: bool = index + 1 >= COUNT and chapter + 1 >= Chapters.count()
 			if not last and pick_state == 0 and t >= 1.1:
-				pick_state = 1
-				game.start_pick()
+				if arc() and index < 2:
+					# the long wave: no pick after the warm-up and the first lesson
+					pick_state = 2
+					pick_done_t = t
+				else:
+					pick_state = 1
+					game.start_pick()
 			if pick_state == 1:
 				return
 			if t >= 2.4 and (last or t >= pick_done_t + 0.7):
@@ -446,6 +477,8 @@ func _next() -> void:
 	phase = TITLE
 	t = 0.0
 	var note: String = Chapters.at(chapter).note if index == BOSS else (NOTES[pool] as Dictionary).get(index, "")
+	if arc() and index != BOSS:
+		note = (ARC_NOTES[Chapters.story(chapter)] as Dictionary).get(index, "")
 	game.on_wave_title(index, note)
 	if index == BOSS:
 		game.boss.begin_track()
@@ -516,3 +549,75 @@ func _spawn_group(kind: int, count: int, side: String, elite := false) -> void:
 				var car = game.enemies.spawn(Enemies.CAR, (p + back2 * (40.0 + 36.0 * j)).clamp(room.position, room.end), i * 0.07 + 0.05 * (j + 1))
 				car.link = ahead2
 				ahead2 = car
+
+
+
+func arc() -> bool:
+	return Chapters.story(chapter) in ARC
+
+
+# The climax: a part ends once its enemies are all in and down (or it has run
+# SEG_MAX); a short lull; then the next part comes in.
+func _step_parts(dt: float) -> void:
+	if seg >= 2:
+		return
+	if seg_gap >= 0.0:
+		seg_gap += dt
+		if seg_gap >= SEG_GAP:
+			seg += 1
+			seg_start = t
+			seg_gap = -1.0
+			game.on_climax_part(seg)
+		return
+	var waiting := false
+	for q in queue:
+		if (q[5] if q.size() > 5 else 0) <= seg:
+			waiting = true
+	if not waiting and (game.enemies.remaining() == 0 or t - seg_start > SEG_MAX):
+		seg_gap = 0.0
+
+
+func _arc_par(budget: float, last: float) -> Array:
+	var s := roundf(3.0 + 0.26 * (budget + 8 * Loadout.elites()) + 0.45 * last)
+	return [s, roundf(s * 1.5)]
+
+
+# Chapter 1's long wave. Groups: [delay, kind, count, side, elite, part].
+func _arc_plan(i: int, more: float, elite: bool) -> Dictionary:
+	var sc := (1.0 + 0.3 * chapter) * Loadout.budget() * more
+	var g: Array = []
+	var sd := func(): return SIDES[randi() % 4]
+	match i:
+		0:
+			# warm-up: chasers, and one guard to walk round
+			g = [[0.0, C, int(6 * sc), sd.call(), false, 0], [1.2, G, 1, sd.call(), false, 0], [4.0, C, int(4 * sc), sd.call(), false, 0]]
+		1:
+			# first lesson: the chargers on their rails
+			g = [[0.0, H, 2, sd.call(), false, 0], [1.5, C, int(6 * sc), sd.call(), false, 0]]
+		2:
+			# second lesson: coupled pairs
+			g = [[0.0, K, 2, sd.call(), false, 0], [2.0, C, int(6 * sc), sd.call(), false, 0], [5.0, C, int(4 * sc), sd.call(), false, 0]]
+		3:
+			# pressing: everything the yard has, and a signalman behind it
+			g = [[0.0, G, 1, sd.call(), false, 0], [0.8, K, 1, sd.call(), false, 0], [1.6, N, 1, sd.call(), false, 0],
+				[2.2, H, 2, sd.call(), false, 0], [3.0, C, int(8 * sc), sd.call(), false, 0], [6.5, C, int(6 * sc), sd.call(), false, 0]]
+		CLIMAX:
+			# 1: coupled pairs flood in from both sides
+			g = [[0.0, K, 2, "L", false, 0], [0.4, K, 2, "R", false, 0], [2.5, C, int(8 * sc), sd.call(), false, 0], [5.0, K, 1, sd.call(), false, 0]]
+			# 2: every signal red: signalmen, a row of chargers
+			g += [[0.0, N, 2, sd.call(), false, 1], [0.6, H, 3, sd.call(), false, 1], [2.0, C, int(8 * sc), sd.call(), false, 1], [4.5, G, 1, sd.call(), false, 1]]
+			# 3: the last train: a flood of chasers and an elite pair
+			g += [[0.0, C, int(8 * sc), "T", false, 2], [0.5, C, int(8 * sc), "B", false, 2], [2.0, K, 1, sd.call(), true, 2], [3.5, C, int(8 * sc), sd.call(), false, 2], [5.0, H, 2, sd.call(), false, 2]]
+		REST:
+			return {"groups": [], "par": [0.0, 0.0]}
+	if elite:
+		g.append([1.2, G if i >= 2 else C, 1, sd.call(), true, 0])
+	for k in Loadout.elites():
+		if i >= 2:
+			g.append([1.2 + k * 1.6, [G, H, K][randi() % 3], 1, sd.call(), true, 2 if i == CLIMAX else 0])
+	var budget := 0.0
+	var last := 0.0
+	for q in g:
+		budget += COST.get(q[1], 1) * q[2]
+		last = maxf(last, q[0] + (12.0 + SEG_GAP) * q[5])
+	return {"groups": g, "par": _arc_par(budget, last)}

@@ -52,5 +52,5 @@ func step(dt: float) -> void:
 	position = CENTER + follow + game.rooms.slide()
 	offset = shake + kick_p * shake_scale
 	rotation = noise.get_noise_2d(nt * 0.5, 77.0) * trauma * trauma * 0.012 * shake_scale
-	var z := 1.0 + 0.035 * Pal.ease_io(f) + zoom_k
+	var z := 1.0 + 0.035 * Pal.ease_io(f) + zoom_k + 0.03 * Pal.ease_io(game.climax_k)
 	zoom = Vector2(z, z)

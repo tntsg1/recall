@@ -86,6 +86,13 @@ const S := {
 	"note_dud": ["未爆弹 · 靠近你就会点火，红圈缩完就爆炸。在远处把它打爆，还能炸到旁边的敌人。", "DUD · GET CLOSE AND ITS FUSE LIGHTS; WHEN THE RED RING CLOSES, IT GOES OFF. SET IT OFF FROM AFAR AND IT TAKES ITS NEIGHBOURS WITH IT."],
 	"note_bystander": ["路过的人 · 不会攻击，也不算敌人。打到他们算误伤，本波计时加 5 秒。", "PASSERS-BY · THEY HARM NO ONE AND ARE NOT ENEMIES. HITTING ONE IS A MISFIRE: 5 SECONDS ON THE WAVE'S CLOCK."],
 	"misfire_tag": ["误伤 +5 s", "MISFIRE +5 s"],
+	"note_climax_1": ["高潮 · 整个调车场一起压上来，分三批，一批比一批狠。撑到最后一列。", "CLIMAX · THE WHOLE YARD COMES AT ONCE, IN THREE WAVES, EACH WORSE. HOLD TO THE LAST TRAIN."],
+	"climax_1_0": ["① 编组进场", "① COUPLING UP"],
+	"climax_1_1": ["② 全场红灯", "② ALL SIGNALS RED"],
+	"climax_1_2": ["③ 最后一列", "③ THE LAST TRAIN"],
+	"climax_done": ["全线清空", "LINE CLEAR"],
+	"note_rest": ["休整 · 这里没有人追你。挑一样带走，准备好了再推门。", "A BREATHER · NOTHING CHASES YOU HERE. TAKE ONE THING, AND GO ON WHEN YOU ARE READY."],
+	"rest_radio_1": ["调度广播：第十三街今晚停运。请居民留在室内，不要靠近轨道。", "YARD BROADCAST: NO SERVICE THROUGH 13TH STREET TONIGHT. RESIDENTS STAY INDOORS AND KEEP CLEAR OF THE TRACKS."],
 	"note_subwoofer": ["低音炮 · 固定在墙边，每隔一拍放出一圈音波。站在环上会受伤并被推开，闪避可以穿过。节拍点后外壳张开，最好打。", "SUBWOOFER · BOLTED TO A WALL; EVERY OTHER BEAT A RING OF SOUND ROLLS OUT. ON THE RING YOU ARE HIT AND THROWN; A DASH GOES THROUGH. JUST AFTER THE BEAT ITS CONE IS OPEN: HIT IT THEN."],
 	"note_choir": ["合唱团 · 四个一组排成菱形，四个都在时，连线会在拍点变红伤人。打死一个，下一拍会被唱回来；要在同一拍内全部打掉。", "CHOIR · FOUR IN A DIAMOND. WHILE ALL FOUR LIVE, THE LINES BETWEEN THEM GO RED ON THE BEAT. KILL ONE AND IT IS SUNG BACK ON THE NEXT BEAT: TAKE ALL FOUR IN ONE BEAT."],
 	"note_forger": ["伪造者 · 会照着你墙上的子弹，在对面墙上造出空心的假子弹。你一回收，假子弹闪红后朝你飞来。按住 Q 能看到它们的红线；打死伪造者，假子弹全部消失。", "FORGER · COPIES YOUR ROUNDS INTO HOLLOW FALSE ONES ON THE FAR WALL. WHEN YOU RECALL, THEY FLASH RED AND FLY AT YOU. HOLD Q TO SEE THEIR RED LINES; KILL THE FORGER AND THEY ALL VANISH."],
@@ -553,6 +560,10 @@ ROUNDS UNDER A RED STAMP GET CONFISCATED · DASH THROUGH THE BEAM\nLAST PHASE: R
 	"map_sea": ["海面", "SEA LEVEL"],
 	"map_orbit": ["近地轨道", "LOW ORBIT"],
 }
+
+
+static func has(key: String) -> bool:
+	return S.has(key)
 
 
 static func t(key: String) -> String:

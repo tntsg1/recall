@@ -146,6 +146,7 @@ const ITEMS := {
 	"tempo": ["加速", "TEMPO", "下一波战斗中，射击速度提高 40%。", "Next wave: fire rate +40%."],
 	"mend_all": ["大修补", "OVERHAUL", "立即修复 2 格裂痕。", "Mend 2 cracks now."],
 	"haste": ["疾风", "TAILWIND", "下一波战斗中，移动速度提高 25%。", "Next wave: move speed +25%."],
+	"rest_mend": ["整修", "FULL REPAIR", "修好全部裂痕。", "Mend every crack."],
 	"calm_mind": ["静心", "STILL MIND", "下一波战斗中，子弹回收造成的伤害提高 20%。", "Next wave: recalls deal 20% more damage."],
 	"card_luck": ["好运", "GOOD FORTUNE", "下一次选择卡牌时，至少会出现 1 张传说遗物卡牌。", "Your next card pick shows at least 1 legendary relic card."],
 	"rewind": ["回溯", "REWIND", "立即重置所有嵌入子弹的熄灭倒计时。", "Reset the go-dark countdown of every embedded round now."],
@@ -200,10 +201,10 @@ static func item_desc(id: String) -> String:
 
 
 # Three distinct cards: {type, id, level (schools: current level)}
-static func offer(game) -> Array:
+static func offer(game, boost: int = 0) -> Array:
 	var out: Array = []
 	var used := {}
-	var chapter: int = clampi(game.chapter, 0, RARITY_WEIGHT.size() - 1)
+	var chapter: int = clampi(game.chapter + boost, 0, RARITY_WEIGHT.size() - 1)
 	for i in 3:
 		for tries in 30:
 			var r := randf()
@@ -298,6 +299,9 @@ static func _item(game) -> Dictionary:
 
 static func _item_useful(game, id: String) -> bool:
 	match id:
+		"rest_mend":
+			# only ever offered in the breather room
+			return false
 		"patch", "mend_all":
 			return game.cracks < game.max_cracks
 		"recall_order":
@@ -310,3 +314,21 @@ static func _item_useful(game, id: String) -> bool:
 			# the boss is next: these would only reach its small fry
 			return game.wave_ctl.index + 1 != Waves.BOSS
 	return true
+
+
+
+# The breather room's three: mend every crack, a relic (a little rarer), a school.
+static func rest_offer(game) -> Array:
+	var out: Array = [{"type": "item", "id": "rest_mend"}]
+	var ch: int = clampi(game.chapter + 1, 0, RARITY_WEIGHT.size() - 1)
+	var r := _relic(game, ch)
+	if not r.is_empty():
+		out.append(r)
+	var s := _school(game)
+	for tries in 20:
+		if not s.is_empty() and not (out.size() > 1 and s.get("id", "") == out[1].get("id", "")):
+			break
+		s = _relic(game, ch)
+	if not s.is_empty():
+		out.append(s)
+	return out
