@@ -32,6 +32,7 @@ var move_t := [-1.0, -1.0]     # -1 idle; 0..WARN warning; WARN.. moving
 var xs: Array = []             # the shelves' left edges, bank-major
 var wheel := [0.0, 0.0]
 var crushed_t := 0.0
+var rush_t := 0.0             # the climax: the banks move now, and more often for a while
 
 
 func _init() -> void:
@@ -106,6 +107,15 @@ func set_banks(list: Array) -> void:
 	queue_redraw()
 
 
+func surge() -> void:
+	if not on:
+		return
+	rush_t = 10.0
+	for bank in banks.size():
+		if move_t[bank] < 0.0:
+			clock[bank] = PERIOD
+
+
 func active() -> bool:
 	return on
 
@@ -149,8 +159,9 @@ func step(dt: float) -> void:
 		return
 	t += dt
 	crushed_t = maxf(0.0, crushed_t - dt)
+	rush_t = maxf(0.0, rush_t - dt)
 	for bank in banks.size():
-		clock[bank] += dt
+		clock[bank] += dt * (2.5 if rush_t > 0.0 else 1.0)
 		if move_t[bank] < 0.0 and clock[bank] >= PERIOD:
 			clock[bank] = 0.0
 			from_aisle[bank] = aisle[bank]

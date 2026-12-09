@@ -32,6 +32,7 @@ var cut_t := -1.0
 var cut_at := Vector2.ZERO
 var second := -1             # in the fight's second half two nodes power at once
 var cut_n := 0
+var double_t := 0.0          # the climax: two columns power at once for a while
 
 
 func _init() -> void:
@@ -69,6 +70,14 @@ func set_nodes(list: Array) -> void:
 	cut_t = -1.0
 	cut_n = 0
 	queue_redraw()
+
+
+func surge() -> void:
+	if not on:
+		return
+	double_t = 12.0
+	if live < 0:
+		clock = PERIOD[0]
 
 
 func active() -> bool:
@@ -120,6 +129,7 @@ func step(dt: float) -> void:
 	if not on:
 		return
 	t += dt
+	double_t = maxf(0.0, double_t - dt)
 	if cut_t >= 0.0:
 		cut_t += dt
 		if cut_t > CUT_SHOW:
@@ -182,7 +192,7 @@ func _power() -> void:
 	order.sort_custom(func(a: int, b: int) -> bool: return (nodes[a] as Vector2).distance_to(game.player.pos) > (nodes[b] as Vector2).distance_to(game.player.pos))
 	live = order[turn % 2]
 	turn += 1
-	second = order[mini(2, order.size() - 1)] if _boss_on() and game.boss.phase >= 1 else -1
+	second = order[mini(2, order.size() - 1)] if (_boss_on() and game.boss.phase >= 1) or double_t > 0.0 else -1
 	live_t = 0.0
 	targets.clear()
 	for b in game.bullets.list:

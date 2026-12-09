@@ -22,6 +22,7 @@ var fields: Array = FIELDS.duplicate()   # this room's field centres
 var pair: Array = PAIR.duplicate()       # which of the two turns each takes
 var t := 0.0
 var clock := 0.0
+var surge_t := -1.0           # >= 0: the climax: every field warns and holds together
 var held: Array = [0.0, 0.0, 0.0, 0.0]   # 0..1 how fully each field holds (eased)
 var caught_n: Array = [0, 0, 0, 0]
 var motes: Array = []                    # [field, offset, phase]
@@ -61,12 +62,19 @@ func set_fields(list: Array) -> void:
 	queue_redraw()
 
 
+func surge() -> void:
+	if on:
+		surge_t = 0.0
+
+
 func active() -> bool:
 	return on
 
 
 # Where a pair is in its turn: -1 resting, 0..WARN warning, then holding.
 func _pair_t(p: int) -> float:
+	if surge_t >= 0.0:
+		return surge_t
 	var c := fmod(clock - p * PERIOD * 0.5 + PERIOD, PERIOD)
 	return c if c < WARN + ON else -1.0
 
@@ -140,6 +148,10 @@ func step(dt: float) -> void:
 		wwarn.append(warn_k(k) > 0.0)
 	if fighting:
 		clock += dt
+	if surge_t >= 0.0:
+		surge_t += dt
+		if surge_t >= WARN + ON:
+			surge_t = -1.0
 	for k in fields.size():
 		var now := is_on(k)
 		held[k] = minf(1.0, held[k] + dt / 0.18) if now else maxf(0.0, held[k] - dt / 0.25)

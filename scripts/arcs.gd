@@ -18,6 +18,7 @@ var arcs: Array = []      # [a, b]
 var on := false
 var t := 0.0
 var rebuild := 0.0
+var boost_t := 0.0            # the climax: the current jumps half as far again
 var enemy_cd := {}        # enemy id -> seconds until it can be cut again
 var cable_cd := 0.0
 var game
@@ -37,6 +38,11 @@ func setup(story: int) -> void:
 	queue_redraw()
 
 
+func surge() -> void:
+	if on:
+		boost_t = 8.0
+
+
 func active() -> bool:
 	return on
 
@@ -46,6 +52,7 @@ func step(dt: float) -> void:
 		return
 	queue_redraw()
 	t += dt
+	boost_t = maxf(0.0, boost_t - dt)
 	rebuild -= dt
 	if rebuild <= 0.0:
 		rebuild = 0.08
@@ -76,7 +83,7 @@ func _link() -> void:
 			if i == j:
 				continue
 			var d: float = (pts[i] as Vector2).distance_to(pts[j])
-			if d > 18.0 and d < reach:
+			if d > 18.0 and d < reach * (1.5 if boost_t > 0.0 else 1.0):
 				near.append([d, j])
 		near.sort_custom(func(x, y): return x[0] < y[0])
 		for n in mini(MAX_LINKS, near.size()):

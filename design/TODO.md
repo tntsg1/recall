@@ -290,5 +290,9 @@
   - [x] 方案定案 design/节奏方案_20261208.md（grilling 全 a；三选一休整、一章选卡 3 次+休整、文案我先起草）
   - [x] 第 1 章样板：Waves.ARC=[1]；暖场/教学A/教学B/加压/高潮三段/休整房/Boss；强度驱动音乐层、高潮红边与镜头前倾、休整房暖暗；tests/pacing_bot.gd（新旧曲线 tools/pacing_chart.py）、tests/pacing_shots.gd
   - [ ] 用户试玩第 1 章样板；文案草稿（高潮段名、休整广播）待用户改
-  - [ ] 样板通过后推广第 2–12 章（各章高潮主题另定）；试玩版重新打包上传
+  - [x] 用户试玩第 1 章：“第一关没问题，可以用到后面几关”
+  - [x] 推广第 2–12 章（分支 claude/arc-all-chapters）：按章波次表 Waves.ARC_WAVES、高潮②段每章机关特效 Waves.surge()、第 2/3 章双说明卡叠放；pacing_bot story=N 12 章全过；曲线 design/节奏曲线_第1-12章_20261208.png；清单 design/节奏推广_第2-12章_20261208.md
+  - [ ] 第 2–12 章文案草稿（note_climax_N、climax_N_0..2、climax_done_N、rest_radio_N）待用户改
+  - [ ] 用户试玩第 2–12 章；第 8 章起暖场/教学波追击者多、轻重对比变弱，看手感再定要不要压低
+  - [ ] 试玩版重新打包上传
 - [ ] rooms_check 老失败 3 条：第 5 章 seed 4/5、第 6 章 seed 2 的墙面残迹落在 Boss 房（12-08 发现，改动前就有）

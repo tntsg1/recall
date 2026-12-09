@@ -84,6 +84,15 @@ static func rects_for(list: Array) -> Array[Rect2]:
 	return out
 
 
+# The climax: every plate torn loose at once, each flung its own way.
+func surge() -> void:
+	if not on:
+		return
+	for k in vel.size():
+		vel[k] = Vector2.from_angle(randf() * TAU) * 300.0
+		game.fx.ring(pos[k], 10.0, 70.0, 0.35, Pal.ink(0.8, 1.8), 2.0)
+
+
 func active() -> bool:
 	return on
 

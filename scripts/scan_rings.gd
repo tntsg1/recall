@@ -16,6 +16,7 @@ var last_beat := -1
 var lit := [false, false, false, false]
 var flash := [0.0, 0.0, 0.0, 0.0]
 var t := 0.0
+var all_t := 0.0              # the climax: every ring on every beat
 var game
 
 
@@ -49,19 +50,25 @@ func set_spots(list: Array) -> void:
 	queue_redraw()
 
 
+func surge() -> void:
+	if on:
+		all_t = 6.0
+
+
 func active() -> bool:
 	return on
 
 
 # which pair lights on beat b
 func lit_on(i: int, b: int) -> bool:
-	return (b + i) % 2 == 0
+	return all_t > 0.0 or (b + i) % 2 == 0
 
 
 func step(dt: float) -> void:
 	if not on:
 		return
 	t += dt
+	all_t = maxf(0.0, all_t - dt)
 	for i in spots.size():
 		flash[i] = maxf(0.0, flash[i] - dt / 0.3)
 	var bi := int(floor(game.sfx.beat()))
@@ -69,7 +76,7 @@ func step(dt: float) -> void:
 		last_beat = bi
 		for i in spots.size():
 			var now := lit_on(i, bi)
-			if now and not lit[i]:
+			if now and (not lit[i] or all_t > 0.0):
 				flash[i] = 1.0
 				_scan(i)
 			lit[i] = now

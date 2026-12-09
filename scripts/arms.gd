@@ -73,6 +73,16 @@ func set_layout(specs: Array, crate_at: Rect2, belt_list: Array) -> void:
 	queue_redraw()
 
 
+# The climax: every arm at rest rises to sweep at once.
+func surge() -> void:
+	for arm in arms:
+		if arm.mode == REST:
+			arm.mode = RISE
+			arm.t = 0.0
+	if not arms.is_empty():
+		game.sfx.play("windup", 0.7, -6.0)
+
+
 func active() -> bool:
 	return not arms.is_empty()
 

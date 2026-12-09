@@ -26,6 +26,7 @@ var door := -1               # the door marked or open, -1 none
 var door_t := 0.0            # 0..WARN warning, WARN..WARN+OPEN open
 var turn := 0
 var streaks: Array = []      # [pos, life]: air rushing to the door
+var gust_t := 0.0            # the climax: doors come sooner and stay open twice as long
 var held := false            # a bootman is cranking the open door: it stays open twice as long
 
 
@@ -50,6 +51,13 @@ func set_doors(list: Array) -> void:
 	turn = 0
 	streaks.clear()
 	queue_redraw()
+
+
+func surge() -> void:
+	if on and not doors.is_empty():
+		gust_t = 9.0
+		if door < 0:
+			clock = PERIOD
 
 
 func active() -> bool:
@@ -103,10 +111,11 @@ func step(dt: float) -> void:
 	if not on or doors.is_empty():
 		return
 	t += dt
+	gust_t = maxf(0.0, gust_t - dt)
 	var fighting: bool = game.wave_ctl.phase == Waves.FIGHT and game.hud.intro_t < 0.0
 	if door < 0:
 		if fighting:
-			clock += dt
+			clock += dt * (2.0 if gust_t > 0.0 else 1.0)
 		if clock >= PERIOD:
 			clock = 0.0
 			# the doors take turns, but never the one you stand by
@@ -119,7 +128,7 @@ func step(dt: float) -> void:
 			game.sfx.play("windup", 0.45, -6.0)
 	else:
 		var was := door_t
-		door_t += dt * (0.5 if held and door_t > WARN else 1.0)
+		door_t += dt * (0.5 if (held or gust_t > 0.0) and door_t > WARN else 1.0)
 		held = false
 		if was < WARN and door_t >= WARN:
 			game.sfx.play("release", 0.4, -2.0)

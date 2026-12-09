@@ -283,7 +283,7 @@ func step(dt: float) -> void:
 	pause_a = Pal.damp(pause_a, 1.0 if paused else 0.0, 14.0, dt)
 	if title_t >= 0.0:
 		title_t += dt
-		if title_t > 2.2:
+		if title_t > 2.2 + _title_more():
 			title_t = -1.0
 	if stamp_t >= 0.0:
 		stamp_t += dt
@@ -549,6 +549,11 @@ func _draw_timer(vp: Vector2) -> void:
 		view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+# two notes under one title stay up longer, to be read
+func _title_more() -> float:
+	return 1.8 if "+" in title_note else 0.0
+
+
 func _draw_title(vp: Vector2) -> void:
 	if title_t < 0.0:
 		return
@@ -556,7 +561,7 @@ func _draw_title(vp: Vector2) -> void:
 	var cy := vp.y * 0.38
 	# two hairlines sweep in from the sides, the label rises between them, then all wipe out
 	var inn := Pal.ease_out(t / 0.45)
-	var out := Pal.ease_in(clampf((t - 1.55) / 0.45, 0.0, 1.0))
+	var out := Pal.ease_in(clampf((t - 1.55 - _title_more()) / 0.45, 0.0, 1.0))
 	var half := 280.0 * inn
 	var a := 1.0 - out
 	var cx := vp.x / 2.0
@@ -577,12 +582,15 @@ func _draw_title(vp: Vector2) -> void:
 		_text_c(font_b, "BOSS", Vector2(cx, top - 12.0), 14, Pal.ink(0.55 * ba))
 	var rise := (1.0 - Pal.back(clampf((t - 0.12) / 0.4, 0.0, 1.0))) * 26.0
 	var la := clampf((t - 0.12) / 0.25, 0.0, 1.0) * a
-	_text_stagger(font_xl, label, Vector2(cx, cy), size, Pal.ink(1.0, 1.1), t - 0.12, t - 1.5)
+	_text_stagger(font_xl, label, Vector2(cx, cy), size, Pal.ink(1.0, 1.1), t - 0.12, t - 1.5 - _title_more())
 	if title_note != "":
 		var na := clampf((t - 0.45) / 0.3, 0.0, 1.0) * a
 		# its own plate: the rooms put cover anywhere, even under it
 		# (longer notes wrap onto more lines under the title)
-		var rows := _wrap(Txt.t(title_note), 17, 1080.0)
+		# ("a+b": two notes under one title, one after the other)
+		var rows: Array = []
+		for key in title_note.split("+"):
+			rows.append_array(_wrap(Txt.t(key), 17, 1080.0))
 		var nw := 0.0
 		for r in rows:
 			nw = maxf(nw, font_s.get_string_size(r, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x)

@@ -2094,10 +2094,7 @@ func on_climax_part(part: int) -> void:
 	cam.add_trauma(0.15 + 0.1 * part)
 	post.pulse(0.004 + 0.002 * part)
 	if part == 1:
-		for e in enemies.list:
-			if e.state == Enemies.ALIVE or e.state == Enemies.SPAWN:
-				e.rush = 8.0
-				fx.ring(e.pos, e.r, e.r * 3.0, 0.4, Pal.red(0.8, 2.0), 2.0)
+		wave_ctl.surge()
 
 
 # The last of the climax falls: a held breath, the rounds come home, the line
@@ -2107,6 +2104,7 @@ func on_climax_done() -> void:
 	cam.add_trauma(0.35)
 	cam.punch(0.05)
 	post.shock(screen_uv(player.pos), 1.2, 1.6)
-	hud.flash_text(Txt.t("climax_done"), Vector2(960.0, 360.0), true)
+	var done_key := "climax_done_%d" % Chapters.story(chapter)
+	hud.flash_text(Txt.t(done_key if Txt.has(done_key) else "climax_done"), Vector2(960.0, 360.0), true)
 	sfx.play("p_finish", 0.8, -2.0)
 	bullets.recall(player.pos)

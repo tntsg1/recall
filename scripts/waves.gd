@@ -44,12 +44,27 @@ const BOSS := 6
 # The chapter as one long wave (2026-12-08, sample in chapter 1): warm-up,
 # two teaching waves, a pressing wave, the climax in three parts, a breather
 # room with a choice of three, then the boss. Picks only after waves 2-4.
-static var ARC: Array = [1]
+static var ARC: Array = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const CLIMAX := 4
 const REST := 5
 const SEG_MAX := 15.0         # a climax part ends when it is cleared, or after this long
 const SEG_GAP := 3.0          # and the next comes after this lull
-const ARC_NOTES := {1: {0: "note_guard", 1: "note_charger", 2: "note_coupler", 3: "note_signal", 4: "note_climax_1", 5: "note_rest"}}
+# each wave's note; the chapter's room first, then its new enemies in the order
+# they are taught (Waves.NOTES); "a+b" stacks two under one title
+const ARC_NOTES := {
+	1: {0: "note_guard", 1: "note_charger", 2: "note_coupler", 3: "note_signal", 4: "note_climax_1", 5: "note_rest"},
+	2: {0: "note_mirror", 1: "note_queue", 2: "note_turnstile", 3: "note_registrar+note_prism", 4: "note_climax_2", 5: "note_rest"},
+	3: {0: "note_lasers+note_bystander", 1: "note_echo", 2: "note_hound", 3: "note_dud", 4: "note_climax_3", 5: "note_rest"},
+	4: {0: "note_arms", 1: "note_leech", 2: "note_hopper", 3: "note_forklift", 4: "note_climax_4", 5: "note_rest"},
+	5: {0: "note_rails", 1: "note_sled", 2: "note_consist", 3: "note_panto", 4: "note_climax_5", 5: "note_rest"},
+	6: {0: "note_arcs", 1: "note_inspector", 2: "note_surge", 3: "note_cabler", 4: "note_climax_6", 5: "note_rest"},
+	7: {0: "note_rings", 1: "note_pulse", 2: "note_subwoofer", 3: "note_choir", 4: "note_climax_7", 5: "note_rest"},
+	8: {0: "note_shelves", 1: "note_proofreader", 2: "note_forger", 3: "note_redactor", 4: "note_climax_8", 5: "note_rest"},
+	9: {0: "note_vents", 1: "note_drifter", 2: "note_bootman", 3: "note_tank", 4: "note_climax_9", 5: "note_rest"},
+	10: {0: "note_plates", 1: "note_escort", 4: "note_climax_10", 5: "note_rest"},
+	11: {0: "note_stasis", 1: "note_phase", 4: "note_climax_11", 5: "note_rest"},
+	12: {0: "note_nodes", 4: "note_climax_12", 5: "note_rest"},
+}
 const COST := {C: 1, G: 5, H: 4, P: 3, L: 3, U: 4, E: 3, I: 3, W: 3, X: 2, F: 3, K: 4, N: 3, Q: 5, R: 4, T: 5, D: 4, B: 3, Y: 0, A: 6, J: 5, M: 5, V: 7, Z: 4, S: 4, O: 3, WF: 5, CR: 9, FG: 5, RD: 5, DF: 1, BT: 5, TK: 2}
 const BUDGET := [16, 22, 28, 32, 40, 48]
 # the waves' own notes, by enemy pool (the boss wave's note comes from Chapters)
@@ -73,6 +88,7 @@ var chapter_log: Array = []   # finished chapters: [label, time, grades]
 var seg := 0                  # the climax's part (0-2)
 var seg_start := 0.0
 var seg_gap := -1.0           # >= 0: the lull between two parts, counting up
+var surge_t := 0.0            # the climax's second part: how long the room's own push still holds (lasers)
 
 
 func _ready() -> void:
@@ -369,6 +385,7 @@ func add_penalty(s: float) -> void:
 
 func step(dt: float) -> void:
 	t += dt
+	_step_surge(dt)
 	match phase:
 		INTRO:
 			if t >= 2.6:
@@ -552,6 +569,64 @@ func _spawn_group(kind: int, count: int, side: String, elite := false) -> void:
 
 
 
+# The climax's second part: each chapter's room (or its own enemies) pushes
+# at once. Chapter 1: every signal red, everyone rushes.
+func surge() -> void:
+	var st := Chapters.story(chapter)
+	match st:
+		2:
+			# every desk stamps: the registrars at once, and frames round where you stand
+			for e in game.enemies.list:
+				if e.kind == R and e.state == Enemies.ALIVE and e.mode == 0:
+					e.cool = 0.0
+			var pl: Vector2 = game.player.pos
+			var at: Array = [Vector2.ZERO, Vector2(170, 0), Vector2(-170, 0), Vector2(0, 170), Vector2(0, -170)]
+			for k in at.size():
+				var c: Vector2 = (pl + at[k]).clamp(Arena.ROOM.position + Enemies.STAMP * 0.5, Arena.ROOM.end - Enemies.STAMP * 0.5)
+				game.enemies.zones.append({"c": c, "sz": Enemies.STAMP, "t": 0.0, "warn": Enemies.STAMP_WARN + 0.3 + 0.25 * (1 if k > 0 else 0) + 0.25 * (1 if k > 2 else 0), "ink": 2.5, "hit": false, "by": -1})
+			game.sfx.play("windup", 0.8, -6.0)
+		3:
+			if game.lasers.active():
+				game.lasers.force(true)
+				surge_t = 6.0
+		4:
+			game.arms.surge()
+			for e in game.enemies.list:
+				if e.kind == A and e.state == Enemies.ALIVE and e.mode == 0:
+					e.cool = 0.0
+		5:
+			game.maglev.surge()
+		6:
+			game.arcs.surge()
+		7:
+			game.scan_rings.surge()
+		8:
+			game.shelves.surge()
+		9:
+			game.vents.surge()
+		10:
+			game.plates.surge()
+		11:
+			game.stasis.surge()
+		12:
+			game.nodes.surge()
+	if st == 1:
+		for e in game.enemies.list:
+			if e.state == Enemies.ALIVE or e.state == Enemies.SPAWN:
+				e.rush = 8.0
+				game.fx.ring(e.pos, e.r, e.r * 3.0, 0.4, Pal.red(0.8, 2.0), 2.0)
+
+
+# the lasers' forced turn runs out, or the climax ends before it does
+func _step_surge(dt: float) -> void:
+	if surge_t <= 0.0:
+		return
+	surge_t -= dt
+	if surge_t <= 0.0 or index != CLIMAX or phase != FIGHT:
+		surge_t = 0.0
+		game.lasers.release()
+
+
 func arc() -> bool:
 	return Chapters.story(chapter) in ARC
 
@@ -582,39 +657,167 @@ func _arc_par(budget: float, last: float) -> Array:
 	return [s, roundf(s * 1.5)]
 
 
-# Chapter 1's long wave. Groups: [delay, kind, count, side, elite, part].
+# Each chapter's long wave (2026-12-08; chapter 1 the play-tested sample).
+# Per wave 0-3 and the climax: groups [delay, kind, count, side, elite, part];
+# side "?" is any side; a chaser count grows with the chapter like the old
+# budgets did. Two notes on one title: "a+b" (the hud stacks them).
+const ARC_WAVES := {
+	1: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, H, 2, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, K, 2, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, G, 1, "?", false, 0], [0.8, K, 1, "?", false, 0], [1.6, N, 1, "?", false, 0], [2.2, H, 2, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 coupled pairs flood in / 2 every signal red / 3 the last train
+		[[0.0, K, 2, "L", false, 0], [0.4, K, 2, "R", false, 0], [2.5, C, 8, "?", false, 0], [5.0, K, 1, "?", false, 0],
+		[0.0, N, 2, "?", false, 1], [0.6, H, 3, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, G, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, K, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, H, 2, "?", false, 2]],
+	],
+	2: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, Q, 2, "?", false, 0], [1.5, C, 5, "?", false, 0]],
+		[[0.0, T, 2, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, R, 2, "?", false, 0], [0.8, P, 2, "?", false, 0], [1.6, Q, 1, "?", false, 0], [2.2, G, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 the queue comes in / 2 every desk stamps at once / 3 the hall closes
+		[[0.0, Q, 1, "L", false, 0], [0.4, Q, 1, "R", false, 0], [2.0, T, 1, "?", false, 0], [2.5, C, 8, "?", false, 0], [5.0, Q, 1, "?", false, 0],
+		[0.0, R, 2, "?", false, 1], [0.6, P, 2, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, T, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, Q, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, R, 1, "?", false, 2]],
+	],
+	3: [
+		[[0.0, C, 6, "?", false, 0], [1.2, H, 1, "?", false, 0], [2.0, Y, 3, "L", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, E, 3, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, D, 2, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, B, 3, "?", false, 0], [0.8, D, 1, "?", false, 0], [1.6, E, 1, "?", false, 0], [2.2, G, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [4.0, Y, 3, "R", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 the hounds let out / 2 every fence live / 3 the final trial
+		[[0.0, D, 2, "L", false, 0], [0.4, D, 1, "R", false, 0], [2.5, C, 8, "?", false, 0], [5.0, E, 2, "?", false, 0],
+		[0.0, B, 3, "?", false, 1], [0.6, E, 2, "?", false, 1], [2.0, C, 8, "?", false, 1], [3.0, Y, 4, "L", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, D, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, B, 2, "?", false, 2]],
+	],
+	4: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, L, 3, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, A, 1, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, J, 2, "?", false, 0], [0.8, A, 1, "?", false, 0], [1.6, L, 1, "?", false, 0], [2.2, H, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 the shift starts / 2 full load / 3 the last shift
+		[[0.0, A, 1, "L", false, 0], [0.4, A, 1, "R", false, 0], [2.5, C, 8, "?", false, 0], [4.0, L, 2, "?", false, 0],
+		[0.0, J, 2, "?", false, 1], [0.6, H, 2, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, L, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, J, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, A, 1, "?", false, 2]],
+	],
+	5: [
+		[[0.0, C, 6, "?", false, 0], [1.2, H, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, M, 2, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, V, 1, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, Z, 2, "?", false, 0], [0.8, M, 1, "?", false, 0], [1.6, G, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 departures / 2 the whole line live / 3 the last service
+		[[0.0, V, 1, "L", false, 0], [0.4, M, 2, "R", false, 0], [2.5, C, 8, "?", false, 0], [5.0, M, 1, "?", false, 0],
+		[0.0, Z, 2, "?", false, 1], [0.6, M, 2, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, H, 2, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, V, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, Z, 1, "?", false, 2]],
+	],
+	6: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, I, 3, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, S, 2, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, O, 3, "?", false, 0], [0.8, I, 1, "?", false, 0], [1.6, S, 1, "?", false, 0], [2.2, H, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 the switches thrown / 2 the grid stepped up / 3 the last load
+		[[0.0, O, 2, "L", false, 0], [0.4, I, 2, "R", false, 0], [2.5, C, 8, "?", false, 0], [5.0, O, 1, "?", false, 0],
+		[0.0, S, 3, "?", false, 1], [0.6, H, 2, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, I, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, S, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, O, 2, "?", false, 2]],
+	],
+	7: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, U, 3, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, WF, 2, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, CR, 1, "?", false, 0], [0.8, U, 2, "?", false, 0], [2.2, H, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 the count-in / 2 every ring on the beat / 3 the finale
+		[[0.0, U, 2, "L", false, 0], [0.4, U, 1, "R", false, 0], [1.5, WF, 1, "?", false, 0], [2.5, C, 8, "?", false, 0],
+		[0.0, CR, 1, "?", false, 1], [0.6, U, 2, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, H, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, U, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, WF, 1, "?", false, 2]],
+	],
+	8: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, W, 3, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, FG, 2, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, RD, 2, "?", false, 0], [0.8, W, 1, "?", false, 0], [1.6, FG, 1, "?", false, 0], [2.2, E, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 the files called up / 2 every shelf moves / 3 struck from the record
+		[[0.0, W, 2, "L", false, 0], [0.4, RD, 1, "R", false, 0], [2.5, C, 8, "?", false, 0], [5.0, E, 1, "?", false, 0],
+		[0.0, FG, 2, "?", false, 1], [0.6, L, 1, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, H, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, RD, 1, "?", true, 2], [3.5, C, 8, "?", false, 2], [5.0, W, 1, "?", false, 2]],
+	],
+	9: [
+		[[0.0, C, 6, "?", false, 0], [1.2, H, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, DF, 6, "?", false, 0], [1.5, C, 4, "?", false, 0]],
+		[[0.0, BT, 1, "?", false, 0], [0.8, TK, 2, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, TK, 2, "?", false, 0], [0.8, BT, 1, "?", false, 0], [1.6, DF, 4, "?", false, 0], [2.2, G, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 adrift / 2 every airlock open / 3 the top of the line
+		[[0.0, DF, 4, "L", false, 0], [0.4, DF, 4, "R", false, 0], [1.5, TK, 2, "?", false, 0], [2.5, C, 8, "?", false, 0],
+		[0.0, BT, 2, "?", false, 1], [0.6, DF, 6, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, H, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, BT, 1, "?", true, 2], [3.0, TK, 2, "?", false, 2], [3.5, DF, 6, "?", false, 2]],
+	],
+	10: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, G, 1, "?", false, 0], [0.3, X, 4, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, H, 2, "?", false, 0], [0.6, X, 3, "?", false, 0], [1.2, P, 1, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, G, 2, "?", false, 0], [0.4, X, 4, "?", false, 0], [1.2, L, 1, "?", false, 0], [1.6, U, 1, "?", false, 0], [2.2, E, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 in formation / 2 the plates torn loose / 3 out of the dock
+		[[0.0, G, 1, "L", false, 0], [0.3, X, 4, "L", false, 0], [0.6, H, 2, "R", false, 0], [2.5, C, 8, "?", false, 0],
+		[0.0, X, 4, "?", false, 1], [0.6, P, 2, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, U, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, G, 1, "?", true, 2], [2.3, X, 4, "?", false, 2], [3.5, C, 8, "?", false, 2]],
+	],
+	11: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, F, 3, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, F, 2, "?", false, 0], [0.8, W, 1, "?", false, 0], [1.6, I, 1, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, F, 2, "?", false, 0], [0.6, U, 1, "?", false, 0], [1.0, E, 1, "?", false, 0], [1.4, P, 1, "?", false, 0], [1.8, X, 2, "?", false, 0], [2.2, G, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 out of phase / 2 every field holds / 3 the collapse
+		[[0.0, F, 2, "L", false, 0], [0.4, F, 2, "R", false, 0], [2.5, C, 8, "?", false, 0], [5.0, E, 1, "?", false, 0],
+		[0.0, F, 2, "?", false, 1], [0.6, I, 1, "?", false, 1], [1.0, W, 1, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, H, 2, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, F, 1, "?", true, 2], [2.6, X, 3, "?", false, 2], [3.5, C, 8, "?", false, 2]],
+	],
+	12: [
+		[[0.0, C, 6, "?", false, 0], [1.2, G, 1, "?", false, 0], [4.0, C, 4, "?", false, 0]],
+		[[0.0, H, 2, "?", false, 0], [0.6, P, 1, "?", false, 0], [1.0, L, 1, "?", false, 0], [1.5, C, 6, "?", false, 0]],
+		[[0.0, U, 1, "?", false, 0], [0.6, E, 1, "?", false, 0], [1.2, I, 1, "?", false, 0], [1.8, W, 1, "?", false, 0], [2.0, C, 6, "?", false, 0], [5.0, C, 4, "?", false, 0]],
+		[[0.0, X, 3, "?", false, 0], [0.6, F, 2, "?", false, 0], [1.4, G, 1, "?", false, 0], [2.2, H, 1, "?", false, 0], [3.0, C, 8, "?", false, 0], [6.5, C, 6, "?", false, 0]],
+		# 1 the board sits / 2 two cores take over / 3 the final vote
+		[[0.0, G, 1, "L", false, 0], [0.4, H, 2, "R", false, 0], [1.0, L, 1, "?", false, 0], [1.4, P, 1, "?", false, 0], [2.5, C, 8, "?", false, 0],
+		[0.0, F, 2, "?", false, 1], [0.6, I, 1, "?", false, 1], [1.0, U, 1, "?", false, 1], [2.0, C, 8, "?", false, 1], [4.5, W, 1, "?", false, 1],
+		[0.0, C, 8, "T", false, 2], [0.5, C, 8, "B", false, 2], [2.0, G, 1, "?", true, 2], [2.3, X, 3, "?", false, 2], [3.0, E, 1, "?", false, 2], [3.5, C, 8, "?", false, 2]],
+	],
+}
+# the later chapters add this many more of their own to the pressing wave and
+# to each part of the climax (as the old budgets grew), drawn from EXTRA
+const EXTRA := {1: [], 2: [G, H, P, Q, R, T], 3: [G, H, P, E, D, B], 4: [G, H, L, J], 5: [G, H, P, M, Z], 6: [G, H, L, I, S, O],
+	7: [G, H, L, U, WF], 8: [G, H, L, E, W, FG, RD], 9: [G, H, P, L, DF, TK], 10: [G, H, P, L, U, E, X], 11: [G, H, P, L, U, E, I, W, X, F], 12: [G, H, P, L, U, E, I, W, X, F]}
+# what a stake's elites are drawn from
+const ELITE := {1: [G, H, K], 2: [G, Q, R], 3: [G, E, D], 4: [G, L, J], 5: [G, H, M], 6: [G, I, S], 7: [G, H, U],
+	8: [G, W, RD], 9: [G, H, BT], 10: [G, H, X], 11: [G, H, F], 12: [G, H, F]}
+
+
+# A chapter's long wave, wave i. Groups: [delay, kind, count, side, elite, part].
 func _arc_plan(i: int, more: float, elite: bool) -> Dictionary:
+	if i == REST:
+		return {"groups": [], "par": [0.0, 0.0]}
+	var st := Chapters.story(chapter)
 	var sc := (1.0 + 0.3 * chapter) * Loadout.budget() * more
 	var g: Array = []
-	var sd := func(): return SIDES[randi() % 4]
-	match i:
-		0:
-			# warm-up: chasers, and one guard to walk round
-			g = [[0.0, C, int(6 * sc), sd.call(), false, 0], [1.2, G, 1, sd.call(), false, 0], [4.0, C, int(4 * sc), sd.call(), false, 0]]
-		1:
-			# first lesson: the chargers on their rails
-			g = [[0.0, H, 2, sd.call(), false, 0], [1.5, C, int(6 * sc), sd.call(), false, 0]]
-		2:
-			# second lesson: coupled pairs
-			g = [[0.0, K, 2, sd.call(), false, 0], [2.0, C, int(6 * sc), sd.call(), false, 0], [5.0, C, int(4 * sc), sd.call(), false, 0]]
-		3:
-			# pressing: everything the yard has, and a signalman behind it
-			g = [[0.0, G, 1, sd.call(), false, 0], [0.8, K, 1, sd.call(), false, 0], [1.6, N, 1, sd.call(), false, 0],
-				[2.2, H, 2, sd.call(), false, 0], [3.0, C, int(8 * sc), sd.call(), false, 0], [6.5, C, int(6 * sc), sd.call(), false, 0]]
-		CLIMAX:
-			# 1: coupled pairs flood in from both sides
-			g = [[0.0, K, 2, "L", false, 0], [0.4, K, 2, "R", false, 0], [2.5, C, int(8 * sc), sd.call(), false, 0], [5.0, K, 1, sd.call(), false, 0]]
-			# 2: every signal red: signalmen, a row of chargers
-			g += [[0.0, N, 2, sd.call(), false, 1], [0.6, H, 3, sd.call(), false, 1], [2.0, C, int(8 * sc), sd.call(), false, 1], [4.5, G, 1, sd.call(), false, 1]]
-			# 3: the last train: a flood of chasers and an elite pair
-			g += [[0.0, C, int(8 * sc), "T", false, 2], [0.5, C, int(8 * sc), "B", false, 2], [2.0, K, 1, sd.call(), true, 2], [3.5, C, int(8 * sc), sd.call(), false, 2], [5.0, H, 2, sd.call(), false, 2]]
-		REST:
-			return {"groups": [], "par": [0.0, 0.0]}
+	for q0 in (ARC_WAVES[st] as Array)[i]:
+		var q: Array = (q0 as Array).duplicate()
+		if q[1] == C:
+			q[2] = int(q[2] * sc)
+		if q[3] == "?":
+			q[3] = SIDES[randi() % 4]
+		g.append(q)
+	var extra := int((st - 1) / 3.0)
+	if extra > 0 and i >= 3:
+		var mix: Array = EXTRA[st]
+		for part in (3 if i == CLIMAX else 1):
+			for k in extra:
+				g.append([1.0 + 1.3 * k, mix[randi() % mix.size()], 1, SIDES[randi() % 4], false, part])
 	if elite:
-		g.append([1.2, G if i >= 2 else C, 1, sd.call(), true, 0])
+		g.append([1.2, G if i >= 2 else C, 1, SIDES[randi() % 4], true, 0])
 	for k in Loadout.elites():
 		if i >= 2:
-			g.append([1.2 + k * 1.6, [G, H, K][randi() % 3], 1, sd.call(), true, 2 if i == CLIMAX else 0])
+			var ek: Array = ELITE[st]
+			g.append([1.2 + k * 1.6, ek[randi() % ek.size()], 1, SIDES[randi() % 4], true, 2 if i == CLIMAX else 0])
 	var budget := 0.0
 	var last := 0.0
 	for q in g:

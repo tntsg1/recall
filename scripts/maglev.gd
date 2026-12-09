@@ -11,6 +11,7 @@ const WARN := 0.8
 const PERIOD := 8.0
 const LIVE := 4.0
 const HALF_W := 18.0
+const SURGE := 7.0
 
 var rails: Array = []     # [a, b, group]
 var live := [false, false]
@@ -19,6 +20,7 @@ var bend_flash: Array = []   # [point, t, dir]
 var drag_cd := 0.0
 var thrown: Array = []       # [bullet, from, t]: rounds a rail turned, drawn bold for a moment
 var t := 0.0
+var surge_t := -1.0          # >= 0: the climax powers the whole line (warning, then live)
 var game
 
 
@@ -52,6 +54,12 @@ func set_rails(list: Array) -> void:
 	queue_redraw()
 
 
+# The climax: the whole line goes live at once, after its warning.
+func surge() -> void:
+	if not rails.is_empty():
+		surge_t = 0.0
+
+
 func active() -> bool:
 	return not rails.is_empty()
 
@@ -64,12 +72,20 @@ func step(dt: float) -> void:
 	if rails.is_empty():
 		return
 	t += dt
+	if surge_t >= 0.0:
+		surge_t += dt
+		if surge_t >= WARN + SURGE:
+			surge_t = -1.0
 	for g in 2:
 		var ph := fmod(t + g * PERIOD * 0.5, PERIOD)
 		var on := ph < LIVE
 		var w := 0.0
 		if ph > PERIOD - WARN:
 			w = (ph - (PERIOD - WARN)) / WARN
+		if surge_t >= 0.0:
+			on = on or surge_t >= WARN
+			if not on:
+				w = maxf(w, surge_t / WARN)
 		if on and not live[g] and game:
 			game.sfx.play("lit", 0.5, -10.0)
 		live[g] = on
