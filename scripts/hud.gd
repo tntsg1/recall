@@ -1190,10 +1190,18 @@ func _card_face(c: Dictionary, r: Rect2, a: float, hov: float, idx: int) -> void
 			kind = Txt.t("card_relic") + " · " + (Txt.t("card_star") % c.star if c.has("star") else Txt.t(["rar_0", "rar_1", "rar_2"][rarity]))
 			title = Cards.relic_name(c.id)
 			desc = Cards.relic_desc(c.id, c.get("star", 1), c.has("star"))
+		"evo":
+			rarity = 2
+			kind = Txt.t("card_evo") + " · " + Txt.t("sch_" + c.school)
+			title = Build.evo_name(c.id)
+			desc = Build.evo_desc(c.id)
 		_:
 			kind = Txt.t("card_item")
 			title = Cards.item_name(c.id)
 			desc = Cards.item_desc(c.id)
+	var tags := Build.tags_text(c.type, c.id)
+	if tags != "":
+		kind += "  ·  " + tags
 	_frame(r, rarity, a, hov)
 	_text_c(font_s, kind, Vector2(0, r.position.y + 34.0), 14, Pal.red(0.9 * a, 1.4) if rarity == 2 else Pal.ink(0.55 * a))
 	var ic := Pal.ink(a, 1.0 + 0.4 * hov)
@@ -1215,6 +1223,9 @@ func _card_face(c: Dictionary, r: Rect2, a: float, hov: float, idx: int) -> void
 					if j == c.star - 1:
 						pc = Pal.red(a * (0.6 + 0.4 * sin(game.real_time * 6.0)), 2.2)
 					view.draw_rect(Rect2(Vector2(-40 + j * 30, 42), Vector2(20, 4)), pc)
+		"evo":
+			_icon(c.school, Vector2(0, -80), 40.0, game.real_time + idx, ic, 3.0)
+			view.draw_arc(Vector2(0, -80), 56.0, 0.0, TAU, 40, Pal.red(0.6 * a, 1.8), 1.5)
 		_:
 			_item_glyph(Vector2(0, -80), 38.0, ic, 2.5)
 	_text_c(font_xl, title, Vector2(0, 22), 28, Pal.ink(a))
@@ -1305,6 +1316,8 @@ func _tip_lines(key: String) -> Array:
 		var kind: String = Txt.t("card_relic") + " · " + Txt.t(["rar_0", "rar_1", "rar_2"][rar])
 		if game.star(id) > 1:
 			kind += " · " + Txt.t("relic_rank") % game.star(id)
+		if Build.tags_text("relic", id) != "":
+			kind += " · " + Build.tags_text("relic", id)
 		var said := Cards.relic_desc(id, game.star(id))
 		if Cards.STARS.has(id):
 			var nxt := Cards.next_value(id, game.star(id))
@@ -1314,7 +1327,12 @@ func _tip_lines(key: String) -> Array:
 	var parts: PackedStringArray = []
 	for n in range(1, maxi(1, lvl) + 1):
 		parts.append(Txt.t("up_%s_%d" % [id, n]))
-	return [Txt.t("sch_" + id) + "  Lv%d" % lvl, Txt.t("card_school"), _join_said(parts), 0]
+	var title := Txt.t("sch_" + id) + "  Lv%d" % lvl
+	if game.build.evo.has(id):
+		var ev: String = game.build.evo[id]
+		title += "  ·  " + Build.evo_name(ev)
+		parts.append(Build.evo_desc(ev))
+	return [title, Txt.t("card_school") + " · " + Build.tags_text("school", id), _join_said(parts), 0]
 
 
 # Sentences that already end in a full stop are not given a second mark ("。；").
@@ -1591,6 +1609,7 @@ func _draw_cracks(vp: Vector2) -> void:
 func _draw_cards(vp: Vector2) -> void:
 	if game.tutorial == null:
 		_draw_slots(vp)
+		_draw_build_row(vp)
 	_draw_cracks(vp)
 	_draw_flashes(vp)
 	_draw_intro(vp)
@@ -2004,6 +2023,8 @@ var stamp_landed := true
 var drops: Array = []          # ink from the grade stamp: [pos, vel, t, r]
 var mend_rings: Array = []     # [pos, t]
 var slot_rings: Array = []     # [pos, t]
+var trigs: Array = []          # a relic answering: [slot, text, t]
+var relic_sel := -1            # the pause screen's first pick of two relics to swap
 
 
 func _motion_ready() -> void:
@@ -2102,6 +2123,15 @@ func _step_motion(dt: float) -> void:
 			mend_rings.remove_at(m)
 		else:
 			m += 1
+	var tg := 0
+	while tg < trigs.size():
+		trigs[tg][2] += dt
+		if trigs[tg][2] > 1.1:
+			trigs.remove_at(tg)
+		else:
+			tg += 1
+	if not paused:
+		relic_sel = -1
 	var r := 0
 	while r < slot_rings.size():
 		slot_rings[r][1] += dt
@@ -2305,3 +2335,52 @@ func _draw_mood(vp: Vector2) -> void:
 	if w.index == Waves.REST and not game.boss.alive():
 		var q := clampf(1.0 - game.intens / 0.2, 0.0, 1.0)
 		view.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.1, 0.055, 0.02, 0.16 * q))
+
+
+
+func relic_trigger(i: int, text: String) -> void:
+	trigs.append([i, text, 0.0])
+	var vp := view.get_viewport_rect().size
+	slot_rings.append([_relic_slot_i(i, vp), 0.0])
+
+
+# The relic slot under the reticle (the pause screen's swap), or -1.
+func relic_slot_at() -> int:
+	if game.tutorial != null:
+		return -1
+	var vp := view.get_viewport_rect().size
+	for i in Cards.RELIC_SLOTS:
+		if Rect2(_relic_slot_i(i, vp) - Vector2(SLOT, SLOT) / 2.0, Vector2(SLOT, SLOT)).grow(4.0).has_point(reticle):
+			return i
+	return -1
+
+
+# Above the relic slots: what each card just added, rising; the tags you hold
+# with their counts (lit at two); on the pause screen, the swap.
+func _draw_build_row(vp: Vector2) -> void:
+	for tr in trigs:
+		var k: float = tr[2] / 1.1
+		var p := _relic_slot_i(tr[0], vp) + Vector2(0, -60.0 - 24.0 * Pal.ease_out(k))
+		var a := 1.0 - k * k
+		_text_c(font_b, tr[1], p - Vector2(0, 0), 16, Pal.red(a, 2.0))
+	var c: Dictionary = game.build.counts()
+	var x := _relic_slot_i(0, vp).x - SLOT / 2.0
+	var y := vp.y - BAND_Y - 26.0
+	for t in Build.TAG_ORDER:
+		var n: int = c.get(t, 0)
+		if n <= 0:
+			continue
+		var on := n >= 2
+		var s := "%s %d" % [Build.tag_name(t), n]
+		view.draw_string(font_s, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Pal.ink(0.9 if on else 0.4, 1.4 if on else 1.0))
+		if on:
+			view.draw_line(Vector2(x, y + 4.0), Vector2(x + font_s.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x, y + 4.0), Pal.red(0.8, 1.8), 1.5)
+		x += font_s.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
+	if paused and game.relics.size() > 1:
+		var sp := _relic_slot_i(0, vp)
+		var hs: String = Txt.t("swap_hint")
+		var hw := font_s.get_string_size(hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		view.draw_string(font_s, Vector2(sp.x - SLOT / 2.0 - 16.0 - hw, sp.y + 5.0), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Pal.ink(0.55))
+		if relic_sel >= 0:
+			var q := _relic_slot_i(relic_sel, vp)
+			view.draw_rect(Rect2(q - Vector2(SLOT, SLOT) / 2.0, Vector2(SLOT, SLOT)).grow(5.0), Pal.red(0.6 + 0.4 * sin(game.real_time * 8.0), 2.0), false, 2.0)

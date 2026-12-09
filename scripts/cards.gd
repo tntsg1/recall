@@ -4,7 +4,7 @@ class_name Cards
 # recall / wave). Each offer draws three distinct cards.
 
 const SCHOOL_SLOTS := 4
-const RELIC_SLOTS := 5
+const RELIC_SLOTS := 6
 
 const SCHOOLS := ["bounce", "split", "orbit", "magnet", "blast", "charge", "shadow", "chain", "possess", "walk"]
 # what has to happen before some of the pool appears (Meta unlock keys)
@@ -76,6 +76,14 @@ const RELICS := {
 	"deep_focus": [0, "深定", "DEEP FOCUS", "按住 Q 时可以让时间进一步减慢，同时将持续时间延长 0.3 秒。", "Holding Q slows time even further and lasts 0.3 s longer."],
 	"lucky": [1, "幸运", "LUCKY", "每章额外获得 1 次刷新机会。", "1 extra reroll each chapter."],
 	"glass_cannon": [1, "玻璃炮", "GLASS CANNON", "所有伤害提高 40%，但裂痕上限减少 1 格。", "All damage +40%, but crack limit -1."],
+	"echo_room": [1, "回音室", "ECHO CHAMBER", "子弹每反弹 1 次，回音室 +1 层。回收时每层让本次回收伤害 +2%，回收后层数减半。", "Each bounce adds a stack. On a recall, each stack adds 2% to that recall's damage; then the stacks halve."],
+	"fission_pile": [1, "裂变堆", "FISSION PILE", "每产生 1 颗分裂弹 +1。攒满 50 时，下一次回收中分裂弹的伤害翻倍，然后清零。", "+1 for every split round made. At 50, the next recall's split rounds deal double damage, and it empties."],
+	"notch": [0, "刻痕", "NOTCH", "子弹反弹的地方留下刻痕（20 秒）。回收的子弹经过刻痕时引发小爆炸，造成 20 点伤害。", "Where a round bounces it leaves a notch (20 s). A returning round crossing a notch sets off a small blast for 20 damage."],
+	"prism_split": [1, "分光", "PRISM SPLIT", "分裂弹碰到墙会先反弹一次再嵌入（算作反弹）。", "A split round glances off the first wall it meets before it embeds (it counts as a bounce)."],
+	"chain_react": [2, "链式反应", "CHAIN REACTION", "回收子弹击杀敌人时，从击杀位置射出 1 颗分裂弹（算作分裂）。", "When a returning round kills, one split round flies out from the kill (it counts as a split)."],
+	"parallel": [1, "并联", "PARALLEL", "左右两边的遗物有相同标签时，这两件遗物的效果都提高 25%。", "When the relics either side of it share a tag, both work 25% harder."],
+	"photocopy": [2, "复印件", "PHOTOCOPY", "复制左边一件遗物的效果。", "Copies the relic on its left."],
+	"full_house": [1, "满堂", "FULL HOUSE", "同一次回收贯穿达到 10 次后，这次回收余下的伤害 ×1.5。", "Once one recall has pierced 10 times, the rest of that recall deals ×1.5."],
 	"apex": [2, "顶点", "APEX", "同时拥有 3 个达到 3 级的流派时，所有伤害提高至原来的 1.5 倍。", "With 3 schools at Lv3 at once, all damage becomes 1.5×."],
 }
 

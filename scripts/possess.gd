@@ -178,7 +178,7 @@ func lvl() -> int:
 
 
 func duration() -> float:
-	return DURATION * (1.5 if lvl() >= 1 else 1.0)
+	return DURATION * (1.5 if lvl() >= 1 else 1.0) + (1.0 if game.build.tag2("control") else 0.0)
 
 
 func power() -> float:

@@ -71,6 +71,7 @@ class B:
 	var shelf := -1             # the archive shelf it is embedded in (it rides along)
 	var corrected := false      # a proofreader moved it; it stays where it was put
 	var curve_acc := 0.0        # turning in an airlock's draught since its last path point
+	var homing := false         # Homing (split's evolution): bends toward the nearest enemy
 	var plate := -1             # the hull plate it is embedded in (it rides, and yanks it when recalled)
 	var stasis := -1            # the stasis field holding it in mid-air
 	var walked := false         # its line has been run at light speed (once only)
@@ -187,7 +188,7 @@ func twin(origin: Vector2, dir: Vector2) -> void:
 	c.cum = PackedFloat32Array([0.0, 0.0])
 	c.seed = randf() * 100.0
 	c.dmg = CHILD_DMG
-	c.bounces = game.lv.bounce
+	c.bounces = game.build.bounce_count()
 	list.append(c)
 
 
@@ -353,7 +354,7 @@ func fire(origin: Vector2, dir: Vector2) -> void:
 	b.path = PackedVector2Array([origin, origin])
 	b.cum = PackedFloat32Array([0.0, 0.0])
 	b.seed = randf() * 100.0
-	b.bounces = game.lv.bounce
+	b.bounces = game.build.bounce_count()
 	b.dmg = game.out_dmg()
 	list.append(b)
 
@@ -378,7 +379,7 @@ func fire_from_orbit(aim_at: Vector2) -> bool:
 	best.cum = PackedFloat32Array([0.0, 0.0])
 	best.hit.clear()
 	best.dmg = CHILD_DMG if best.child else game.out_dmg()
-	best.bounces = game.lv.bounce
+	best.bounces = game.build.bounce_count()
 	best.light = 0.0
 	best.orbited = false
 	return true
@@ -388,9 +389,9 @@ func fire_from_orbit(aim_at: Vector2) -> bool:
 # all the way back to where the parent was fired.
 func split(b: B, at: Vector2, dir: Vector2, s_at: float) -> void:
 	var lvl: int = game.lv.split
-	if lvl <= 0 or b.gen >= 2:
+	if lvl <= 0 or b.gen >= game.build.split_gens():
 		return
-	var n := 3 if lvl >= 3 else 2
+	var n: int = game.build.split_n(lvl)
 	var base := b.sub(0.0, s_at)
 	for k in n:
 		var spread := 0.0 if n == 1 else lerpf(-0.42, 0.42, float(k) / (n - 1))
@@ -401,7 +402,8 @@ func split(b: B, at: Vector2, dir: Vector2, s_at: float) -> void:
 		var c := B.new()
 		c.child = true
 		c.gen = b.gen + 1
-		c.split_k = b.split_k * SPLIT_FALL
+		c.split_k = b.split_k * game.build.split_fall()
+		c.homing = game.build.homing()
 		c.pos = at
 		c.dir = dir.rotated(spread + randf_range(-0.05, 0.05))
 		c.path = base.duplicate()
@@ -415,8 +417,12 @@ func split(b: B, at: Vector2, dir: Vector2, s_at: float) -> void:
 		c.seed = randf() * 100.0
 		c.hit = b.hit.duplicate()
 		c.dmg = CHILD_DMG * c.split_k
-		c.bounces = game.lv.bounce if game.lv.bounce >= 3 else 0
+		c.bounces = game.build.bounce_count() if game.lv.bounce >= 3 else 0
+		if game.has("prism_split"):
+			# Prism Split: a split round glances off the first wall it meets
+			c.bounces = maxi(c.bounces, 1)
 		list.append(c)
+	game.build.on_split(n)
 	# a crowded screen keeps the split mark small
 	if list.size() < 250:
 		game.fx.sparks(at, dir, 4, Pal.you(1.0, 1.8), 300.0, 0.15, 0.6)
@@ -473,6 +479,8 @@ func recall(from: Vector2) -> int:
 		b.zero_pass = false
 		b.first_bonus = game.has("zero_point")
 		b.dmg *= game.gun_dmg()
+		if b.child and game.build.pile_live:
+			b.dmg *= 2.0
 		if on_beat:
 			b.dmg *= 1.5
 		if life_max - b.life <= 3.0 and not b.child:
@@ -644,6 +652,8 @@ func step(dt: float, real_dt: float) -> void:
 func _fly(b: B, dt: float) -> void:
 	if not b.foe and game.vents.active():
 		game.vents.pull_round(b, dt)
+	if b.homing:
+		_home_in(b, dt)
 	var a := b.pos
 	var to: Vector2 = a + b.dir * SPEED * (1.0 + game.sv("long_barrel") / 100.0 if game.has("long_barrel") and not b.foe else 1.0) * (2.0 if Loadout.gun == "rail" and not b.foe else 1.0) * dt
 	if b.foe:
@@ -751,11 +761,12 @@ func _fly(b: B, dt: float) -> void:
 			if game.has("edge"):
 				b.dmg *= 1.0 + game.sv("edge") / 100.0
 			b.set_head(h.point)
-			b.dir = b.dir.bounce(h.normal)
+			b.dir = game.build.bounce_dir(h.point, b.dir.bounce(h.normal), h.normal)
 			b.pos = h.point + h.normal * 0.5
 			b.path.append(b.pos)
 			b.cum.append(b.cum[b.cum.size() - 1])
 			b.set_head(b.pos)
+			game.build.on_bounce(b, h.point)
 			game.fx.sparks(h.point, h.normal, 4, Pal.you(1.0, 1.7), 300.0, 0.16, 0.8)
 			game.fx.flash(h.point, 16.0, 0.08, Pal.you(0.5, 1.4))
 			game.sfx.play("embed", randf_range(1.3, 1.5), -14.0)
@@ -836,7 +847,7 @@ func _bend(b: B, at: Vector2, new_dir: Vector2, nudge: Vector2 = Vector2.ZERO) -
 
 func _return(b: B, dt: float) -> void:
 	var s0 := b.s
-	var s1 := maxf(0.0, s0 - RETURN_SPEED * (1.0 + game.sv("quick_recall") / 100.0 if game.has("quick_recall") else 1.0) * dt)
+	var s1 := maxf(0.0, s0 - RETURN_SPEED * (1.0 + game.sv("quick_recall") / 100.0 if game.has("quick_recall") else 1.0) * game.build.return_speed() * dt)
 	var pts := b.sub(s0, s1)
 	if b.zero_pass:
 		for k0 in pts.size() - 1:
@@ -850,6 +861,8 @@ func _return(b: B, dt: float) -> void:
 			b.t = 0.0
 		return
 	for k in pts.size() - 1:
+		if not b.foe:
+			game.build.notch_cross(pts[k], pts[k + 1])
 		if game.scan_rings.active():
 			game.scan_rings.cross(pts[k], pts[k + 1], b)
 		if game.boss is Observed:
@@ -1312,3 +1325,53 @@ func _draw_glow() -> void:
 			glow.draw_texture_rect(glow_tex, Rect2(p2 - Vector2(gr, gr), Vector2(gr, gr) * 2.0), false, Pal.you((0.14 + 0.3 * cool2) * k2, 1.0 + 0.9 * cool2))
 		elif b.state == FLY:
 			glow.draw_texture_rect(glow_tex, Rect2(b.pos - Vector2(20, 20), Vector2(40, 40)), false, Pal.you(0.26, 1.4))
+
+
+
+# Chain Reaction: one split round out of a recall's kill (it counts as a split).
+func spit(at: Vector2, dir: Vector2) -> void:
+	if list.size() >= CHILD_MAX:
+		return
+	var c := B.new()
+	c.child = true
+	c.gen = 1
+	c.split_k = game.build.split_fall()
+	c.pos = at
+	c.dir = dir.normalized()
+	c.path = PackedVector2Array([at, at])
+	c.cum = PackedFloat32Array([0.0, 0.0])
+	c.seed = randf() * 100.0
+	c.dmg = CHILD_DMG * c.split_k
+	c.bounces = 1 if game.has("prism_split") else 0
+	c.homing = game.build.homing()
+	list.append(c)
+	game.build.on_split(1)
+	game.fx.sparks(at, dir, 4, Pal.you(1.0, 1.8), 300.0, 0.15, 0.6)
+
+
+# Homing: a split round in flight turns toward the nearest enemy; its path takes
+# a new point each time it has turned a little, so the way home bends the same.
+func _home_in(b: B, dt: float) -> void:
+	if b.state != FLY:
+		return
+	var best = null
+	var bd := 520.0
+	for e in game.enemies.list:
+		if e.state == Enemies.ALIVE and not b.hit.has(e.id) and e.pos.distance_to(b.pos) < bd:
+			bd = e.pos.distance_to(b.pos)
+			best = e
+	if best == null:
+		return
+	var want: Vector2 = (best.pos - b.pos).normalized()
+	var ang: float = b.dir.angle_to(want)
+	var turn := clampf(ang, -7.0 * dt, 7.0 * dt)
+	if absf(turn) < 0.0005:
+		return
+	b.curve_acc += absf(turn)
+	if b.curve_acc > 0.06 and b.path.size() < 40:
+		b.curve_acc = 0.0
+		b.set_head(b.pos)
+		b.path.append(b.pos)
+		b.cum.append(b.cum[b.cum.size() - 1])
+		b.set_head(b.pos)
+	b.dir = b.dir.rotated(turn)

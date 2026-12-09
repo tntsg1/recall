@@ -100,13 +100,13 @@ func try_dash(move: Vector2) -> bool:
 	if game.bot == null:
 		Meta.count("hint_dash")
 	dash_t = DASH_TIME * (1.0 + game.sv("swift_feet") / 100.0 if game.has("swift_feet") else 1.0)
-	dash_cd = DASH_CD * (1.0 - game.sv("lightstep") / 100.0 if game.has("lightstep") else 1.0)
+	dash_cd = DASH_CD * (1.0 - game.sv("lightstep") / 100.0 if game.has("lightstep") else 1.0) * (0.8 if game.build.tag2("move") else 1.0)
 	ghost_cd = 0.0
 	return true
 
 
 func hurt(dir: Vector2) -> void:
-	invuln = 0.8
+	invuln = 1.3 if game.build.tag2("guard") else 0.8
 	stun = 0.16
 	hurt_t = 1.0
 	dash_t = 0.0

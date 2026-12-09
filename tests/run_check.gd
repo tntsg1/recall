@@ -27,16 +27,16 @@ func _process(_dt: float) -> bool:
 		return frame > 10
 	var meta_existed := FileAccess.file_exists(Meta.PATH)
 	var meta_before := FileAccess.get_file_as_string(Meta.PATH) if meta_existed else ""
-	# five relics, then a sixth must ask for a swap
-	for id in ["whet", "quick", "deepmag", "chain", "reaper"]:
+	# a full case (six relics), then one more must ask for a swap
+	for id in ["whet", "quick", "deepmag", "chain", "reaper", "edge"]:
 		game._gain_relic(id)
 	_ok(game.mag == 30 and game.ammo == 30, "Deep Magazine adds six rounds")
 	game.picking = true
 	game.offers = [{"type": "relic", "id": "zeroblade"}]
 	game.choose(0)
-	_ok(not game.replacing.is_empty(), "a sixth relic asks which to give up")
+	_ok(not game.replacing.is_empty(), "one more relic than the case holds asks which to give up")
 	game.replace_slot(2)
-	_ok(game.relics.size() == 5 and game.relics.has("zeroblade") and not game.relics.has("deepmag") and game.mag == 24, "swap drops Deep Magazine and the extra rounds")
+	_ok(game.relics.size() == Cards.RELIC_SLOTS and game.relics.has("zeroblade") and not game.relics.has("deepmag") and game.mag == 24, "swap drops Deep Magazine and the extra rounds")
 	game.picking = true
 	game.offers = [{"type": "relic", "id": "gravity"}]
 	game.choose(0)

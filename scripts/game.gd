@@ -23,6 +23,7 @@ var lasers: Lasers           # the laser range's fences (chapter 3)
 var arms: Arms               # the production floor's robot arms and reserve crate (chapter 4)
 var maglev: Maglev           # the superconducting line's guide rails (chapter 5)
 var arcs: Arcs               # the energy bureau's live current between your rounds (chapter 6)
+var build: Build             # tags, evolutions and the linking cards (the build's second layer)
 var scan_rings: ScanRings    # the bureau of thought's mood-scan rings (chapter 7)
 var shelves: Shelves        # the deep archive's mobile shelving (chapter 8)
 var vents: Vents            # the lift car's airlock doors (chapter 9)
@@ -213,6 +214,9 @@ func _ready() -> void:
 	scan_rings = ScanRings.new()
 	scan_rings.game = self
 	add_child(scan_rings)
+	build = Build.new()
+	build.game = self
+	add_child(build)
 	shelves = Shelves.new()
 	shelves.game = self
 	add_child(shelves)
@@ -407,6 +411,17 @@ func dev_action(id: String, arg) -> void:
 			"speed":
 				dev_speed = int(arg)
 				Engine.time_scale = DEV_SPEEDS[dev_speed]
+			"deck", "deck2":
+				# the build sample: split and bounce at Lv2 (the next pick of either evolves), six linking cards
+				lv.split = 2
+				lv.bounce = 2
+				for r in relics.duplicate():
+					_lose_relic(r)
+				relics.clear()
+				var set: Array = ["echo_room", "notch", "prism_split", "parallel", "photocopy", "full_house"] if id == "deck" else ["fission_pile", "chain_react", "prism_split", "echo_room", "parallel", "full_house"]
+				for rid in set:
+					_gain_relic(rid)
+				hud.flash_text(Txt.t("devx_deck"))
 			"relic":
 				var pool: Array = []
 				for rid in Cards.RELICS:
@@ -476,7 +491,7 @@ func _dev_rows() -> Array:
 		{"kind": "toggle", "label": Txt.t("dev_god"), "id": "god", "get": func(): return dev_god},
 		{"kind": "toggle", "label": Txt.t("dev_ammo"), "id": "ammo", "get": func(): return dev_ammo},
 		{"kind": "head", "text": Txt.t("devx_h_field")},
-		{"kind": "btns", "items": [{"label": Txt.t("devx_kill"), "id": "kill"}, {"label": Txt.t("dev_heal"), "id": "heal"}, {"label": Txt.t("devx_relic"), "id": "relic"}]},
+		{"kind": "btns", "items": [{"label": Txt.t("devx_kill"), "id": "kill"}, {"label": Txt.t("dev_heal"), "id": "heal"}, {"label": Txt.t("devx_relic"), "id": "relic"}, {"label": Txt.t("devx_deck"), "id": "deck"}, {"label": Txt.t("devx_deck2"), "id": "deck2"}]},
 		{"kind": "head", "text": Txt.t("devx_h_time")},
 		{"kind": "seg", "id": "speed", "options": ["×0.25", "×0.5", "×1", "×2", "×4"], "get": func(): return dev_speed},
 		{"kind": "head", "text": Txt.t("devx_h_sch")},
@@ -568,7 +583,7 @@ func star(id: String) -> int:
 
 # A relic's number at the rank you hold it.
 func sv(id: String) -> float:
-	return Cards.sv(id, star(id))
+	return build.scaled(id, Cards.sv(id, star(id)))
 
 
 func fire_interval() -> float:
@@ -627,6 +642,7 @@ func ret_mult() -> float:
 		m *= 1.2
 	if has("keen_edge"):
 		m *= 1.0 + sv("keen_edge") / 100.0
+	m *= build.ret_k()
 	return m * gun_dmg()
 
 
@@ -837,6 +853,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.pause_move(-1)
 		elif event.is_action_pressed("ui_down"):
 			hud.pause_move(1)
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and hud.relic_slot_at() >= 0:
+			_swap_click(hud.relic_slot_at())
 		elif event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and hud.pause_hover() >= 0):
 			_pause_choice(hud.pause_choice())
 		elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_M:
@@ -1016,6 +1034,7 @@ func _run_frame(dt: float) -> void:
 	maglev.step(sdt)
 	arcs.step(sdt)
 	scan_rings.step(sdt)
+	build.step(sdt)
 	shelves.step(sdt)
 	vents.step(sdt)
 	plates.step(sdt)
@@ -1118,6 +1137,7 @@ func _start_focus() -> void:
 func _release() -> void:
 	focusing = false
 	var held := focus_time
+	build.on_recall_start()
 	var n := bullets.recall(player.pos)
 	possess.on_recall_release()
 	enemies.on_recall()
@@ -1125,7 +1145,9 @@ func _release() -> void:
 		return
 	pass_focus = has("focus_lens") and held >= 0.8
 	# Downbeat: a release on the beat lands harder
-	var on_beat: bool = sfx.beat_frac() < 0.12 or sfx.beat_frac() > 0.88
+	# (two Timing cards widen the beat)
+	var bw := 0.18 if build.tag2("timing") else 0.12
+	var on_beat: bool = sfx.beat_frac() < bw or sfx.beat_frac() > 1.0 - bw
 	if on_beat and Meta.count("beat") >= 10:
 		ach("beat10")
 	ach("first_recall")
@@ -1364,6 +1386,9 @@ func screen_uv(p: Vector2) -> Vector2:
 
 func on_target_die(p: Vector2, kind: int) -> void:
 	kills += 1
+	if build.tag2("kill") and wave_ctl.phase == Waves.FIGHT:
+		# two Kill cards: each kill takes a little off the wave's clock
+		wave_ctl.penalty = maxf(wave_ctl.penalty - 0.3, -wave_ctl.clock)
 	var big: bool = kind != Enemies.CHASER
 	post.shock(screen_uv(p), 1.0 if big else 0.6, 1.6 if big else 1.3)
 	post.pulse(0.003 if big else 0.0015)
@@ -1513,6 +1538,7 @@ func _beat_events() -> void:
 
 func on_pass_kill(at: Vector2) -> void:
 	pass_kills += 1
+	build.on_recall_kill(at)
 	if has("aftershock"):
 		fx.ring(at, 8.0, 80.0, 0.3, Pal.red(0.9, 2.2), 2.0)
 		for e in enemies.list:
@@ -1548,6 +1574,8 @@ func start_pick() -> void:
 func reroll() -> void:
 	if not picking or rerolls <= 0 or hud.chosen >= 0:
 		return
+	if not offers.is_empty() and offers[0].type == "evo":
+		return
 	rerolls -= 1
 	rerolled = true
 	offers = _offers_now()
@@ -1573,6 +1601,11 @@ func choose(i: int) -> void:
 				return
 			lv[c.id] += 1
 			_check_schools()
+			if build.wants_evo(c.id):
+				# Lv3 of a school that evolves: its two ways on, straight after
+				var sid: String = c.id
+				get_tree().create_timer(0.7, true, false, true).timeout.connect(func(): build.start_evo(sid))
+				return
 		"relic":
 			if c.has("star"):
 				_star_up(c.id)
@@ -1583,6 +1616,10 @@ func choose(i: int) -> void:
 				_gain_relic(c.id)
 		"item":
 			_use_item(c.id)
+		"evo":
+			build.evo[c.school] = c.id
+			hud.flash_text(Build.evo_name(c.id), null, true)
+			sfx.play("relic", 1.0, -3.0)
 	wave_ctl.pick_done()
 
 
@@ -1652,7 +1689,7 @@ func replace_slot(j: int) -> void:
 
 func _gain_relic(id: String) -> void:
 	relics.append(id)
-	if relics.size() >= Cards.RELIC_SLOTS:
+	if relics.size() >= 5:
 		ach("relics5")
 	if id == "glass_cannon":
 		max_cracks -= 1
@@ -1777,7 +1814,7 @@ func run_snapshot() -> Dictionary:
 		"plan": wave_ctl.plan.duplicate(true), "phoenix_used": phoenix_used,
 		"undying_used": undying_used, "waves_cleared": waves_cleared,
 		"v": 3, "chapter": chapter, "story": Chapters.story(chapter), "wave": wave_ctl.index, "gun": Loadout.gun, "stake": Loadout.stake,
-		"cracks": cracks, "max_cracks": max_cracks, "relics": relics.duplicate(), "stars": stars.duplicate(), "s_count": s_count, "lv": lv.duplicate(),
+		"cracks": cracks, "max_cracks": max_cracks, "relics": relics.duplicate(), "stars": stars.duplicate(), "s_count": s_count, "lv": lv.duplicate(), "build": build.save(),
 		"armed": armed.duplicate(), "rerolls": rerolls, "run_time": run_time, "kills": kills,
 		"hits_taken": hits_taken, "chapter_hits": chapter_hits, "max_combo": max_combo, "crosses": crosses,
 		"crit_recalls": crit_recalls, "steals": steals, "run_ach": run_ach.duplicate(),
@@ -1802,6 +1839,7 @@ func _resume(snap: Dictionary) -> void:
 		wave_ctl.plan = snap.plan.duplicate(true)
 	relics.clear()
 	mag = Loadout.mag()
+	build.load_from(snap.get("build", {}))
 	for id in snap.get("relics", []):
 		if Cards.RELICS.has(id):
 			_gain_relic(id)
@@ -2108,3 +2146,27 @@ func on_climax_done() -> void:
 	hud.flash_text(Txt.t(done_key if Txt.has(done_key) else "climax_done"), Vector2(960.0, 360.0), true)
 	sfx.play("p_finish", 0.8, -2.0)
 	bullets.recall(player.pos)
+
+
+
+# The pause screen: click one relic, then another, and they trade places (the
+# order matters to the cards that read their neighbours). The same one again
+# lets go.
+func _swap_click(i: int) -> void:
+	if i >= relics.size():
+		hud.relic_sel = -1
+		return
+	if hud.relic_sel < 0:
+		hud.relic_sel = i
+		sfx.play("tick", 1.3, -6.0)
+		return
+	var j: int = hud.relic_sel
+	hud.relic_sel = -1
+	if j == i:
+		return
+	var a: String = relics[i]
+	relics[i] = relics[j]
+	relics[j] = a
+	hud.relic_pop[relics[i]] = 1.0
+	hud.relic_pop[relics[j]] = 1.0
+	sfx.play("pick", 1.1, -4.0)
