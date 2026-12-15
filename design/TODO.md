@@ -308,3 +308,6 @@
 ## 音效换真实素材（2026-12-14，用户：“code 文件夹放了很多音效文件，你看什么能放到我们游戏里面？”）
 - [x] 试听页第一版：25 个程序合成音效位，各 3 个 Just Sound Effects / Ocular 候选（G:\\CODE\\91_Claude工作区\\归弹RECALL\\音效试听_20261214，artifact 976423d7）；试玩版 15 个不动
 - [ ] 等用户选完再装进 assets/audio（剪辑、响度对齐，make_audio.py 的 FROM_FILES 加上已换的）
+- [x] 用户（12-14）：“先保存一下目前游戏所有的音效，上传到 GitHub” → 标签 audio-backup-20261214 + Release 附 RECALL_audio_20261214.zip（70 个 .ogg）
+- [x] 背景音乐盘点页（artifact 615e6b38）：5 套 × 4 层，各章用法、调式、BPM、AI 提示词
+- [ ] 用户用 AI 生成新背景音乐后接入（BPM 必须对上；最好 4 层分轨，否则拆轨）
