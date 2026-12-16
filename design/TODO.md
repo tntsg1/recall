@@ -311,3 +311,4 @@
 - [x] 用户（12-14）：“先保存一下目前游戏所有的音效，上传到 GitHub” → 标签 audio-backup-20261214 + Release 附 RECALL_audio_20261214.zip（70 个 .ogg）
 - [x] 背景音乐盘点页（artifact 615e6b38）：5 套 × 4 层，各章用法、调式、BPM、AI 提示词
 - [ ] 用户用 AI 生成新背景音乐后接入（BPM 必须对上；最好 4 层分轨，否则拆轨）
+- 用户（2026-12-15）："demo 已经可以上线了，把现在游戏更新的内容都上传到 demo 上" → [x] 导出 Windows Demo、demo_shots 通过、steamcmd 上传 BuildID 27430273；[ ] 用户自己把构建设到 default 并在后台点“发行”试玩版
